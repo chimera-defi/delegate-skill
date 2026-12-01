@@ -29,9 +29,9 @@ Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (sma
 | Task | Lane / model | Evidence |
 |---|---|---|
 | Bulk read, scan, summary (single or multi-file) | Haiku, high effort (Agent tool, `haiku-scanner` or `model: haiku`); not Gemini, whose quota is kept for Neon work | owner's choice, not a bench row |
-| Bounded build / edit with a test check | `gemini-4-argon-medium` or `gemini-4-hydrogen-medium` | argon 58/60 (96.7%) L1-L6 @ 12.0 s median, 15/15 L7 @ 13.1 s; hydrogen-medium 59/60 (98.3%) @ 16.3 s |
+| Bounded build / edit with a test check | `gemini-4-hydrogen-medium` | 59/60 (98.3%) @ 16.3 s; argon-medium (58/60, L7 15/15) was not in `agy models` on 2026-12-01 |
 | Harder logic (escalate from above) | `gemini-4-neon-low` (cheapest, ~2.6% weekly per 48 calls), `gemini-4-neon-medium`, `gemini-4-hydrogen-high` | neon-low 60/60 @ 21.7 s, L7 4/4; neon-medium 60/60 @ 37.4 s; hydrogen-high 60/60 @ 26.9 s |
-| Hard/uncovered build, or independent second-family review (agy Claude/GPT pool) | `claude-sonnet-5-5` (builder), `claude-opus-5-5-medium` (planning/review, never `--effort`) | use when direct Claude/Codex is tight |
+| Hard/uncovered build, or independent second-family review (agy Claude/GPT pool) | `claude-sonnet-5-5-medium` (builder), `claude-opus-5-5-medium` (planning/review, never `--effort`) | use when direct Claude/Codex is tight |
 | Build with a check (non-Gemini) | Codex `gpt-6.1-terra` low (`sol61` high for hard uncovered work) | `codex exec -m gpt-6.1-terra -c model_reasoning_effort=low -c service_tier=priority --cd <dir> --sandbox workspace-write "<task>" </dev/null` |
 | Unknown scope, browser/UI, sandbox | Devin | `devin-delegate --task "..." --workspace <trusted git repo>` |
 | Small mechanical work, never review | Grok | `grok -p "<task>" --cwd <dir> --always-approve --no-subagents </dev/null` |
@@ -44,7 +44,7 @@ Judge output, not price: a weak result is redone on a stronger lane without aski
 
 Ids: `agy models`. The level is in the id; never pass `--effort` to orchestrator or Opus ids. Never xhigh, never `/swarm`. Reply is in `.response`.
 - Read-only Q&A / plan: `cd <scratch> && agy -p "<task>" --model <id> --output-format json </dev/null`
-- **Worktree harness loop (default for bounded builds)**: make an isolated git worktree, put `BRIEF.md` (goal, constraints, acceptance test) in it, then `cd <worktree> && agy -p "Read BRIEF.md. plan, build, test, refactor/review, verify" --model gemini-4-argon-medium --dangerously-skip-permissions --output-format json </dev/null`. Review the diff and rerun the test yourself. Shell-less alternative: `--mode accept-edits` with "No shell access; edit files only", and the orchestrator runs the tests.
+- **Worktree harness loop (default for bounded builds)**: make an isolated git worktree, put `BRIEF.md` (goal, constraints, acceptance test) in it, then `cd <worktree> && agy -p "Read BRIEF.md. plan, build, test, refactor/review, verify" --model gemini-4-hydrogen-medium --dangerously-skip-permissions --output-format json </dev/null`. Review the diff and rerun the test yourself. Shell-less alternative: `--mode accept-edits` with "No shell access; edit files only", and the orchestrator runs the tests.
 - Scans and multi-file reads: don't send them to agy; use parallel Haiku subagents.
 - Vision: put the images in the cwd and name them in the prompt.
 - Telemetry (free, no model call): `agy -p "/usage" --model gemini-4-hydrogen-low --output-format json </dev/null` before and after a batch.
@@ -53,7 +53,7 @@ Ids: `agy models`. The level is in the id; never pass `--effort` to orchestrator
 - Two separate agy quota pools: **Gemini** and **Claude/GPT** (the `claude-*` ids). Read both in `/usage`.
 - Max 3 concurrent calls. Floors: Gemini 5-hour remaining >= 15% and weekly remaining >= 15%; below either, stop launching. Overnight runs are allowed within the floors.
 - Hard stop on the first `RESOURCE_EXHAUSTED (code 429)` or `UNAVAILABLE (code 503)`: no retry loops, no repeats to average out a miss. Report the exact error text.
-- Quota-out ladder: Gemini pool out -> Claude/GPT agy pool (`claude-sonnet-5-5`) for builds -> Codex -> Grok (mechanical) or Devin -> Sonnet builder. Claude/GPT pool out too -> direct Claude/Codex lanes.
+- Quota-out ladder: Gemini pool out -> Claude/GPT agy pool (`claude-sonnet-5-5-medium`) for builds -> Codex -> Grok (mechanical) or Devin -> Sonnet builder. Claude/GPT pool out too -> direct Claude/Codex lanes.
 
 ## gemini-api (media models; `agy -p` stays for coding runs on the Pro plan)
 Official `gemini-api` CLI. Key from the host secret store (free tier; never print it, redact `AIza...` in logs). Always `--dry-run` first, then one real call; `--output-format json` for machine output; `--async` for video.
