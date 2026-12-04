@@ -1,6 +1,6 @@
 ---
 name: delegate-skill
-description: "Route bounded tasks to the right lane, Gemini via agy first for builds (tiered by DispatchBench Rounds 2-3), then Codex, Devin, Grok, Claude fallbacks."
+description: "Route bounded tasks to the right lane: Codex first for builds, then Gemini via agy (tiered by DispatchBench Rounds 2-3), then Devin, Grok, Claude fallbacks."
 triggers:
   - which delegate should I use
   - delegate this task
@@ -29,12 +29,12 @@ Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (sma
 | Task | Lane / model | Evidence |
 |---|---|---|
 | Bulk read, scan, summary (single or multi-file) | Haiku, high effort (Agent tool, `haiku-scanner` or `model: haiku`); not Gemini, whose quota is kept for Neon work | owner's choice, not a bench row |
-| Bounded build / edit with a test check | `gemini-4-hydrogen-medium` | 59/60 (98.3%) @ 16.3 s; argon-medium (58/60, L7 15/15) was not in `agy models` on 2026-12-01 |
+| Build with a check (first choice) | Codex `gpt-6.1-terra` low (`sol61` high for hard uncovered work) | `codex exec -m gpt-6.1-terra -c model_reasoning_effort=low -c service_tier=priority --cd <dir> --sandbox workspace-write "<task>" </dev/null` |
+| Bounded build / edit that Codex does not take | `gemini-4-hydrogen-medium` | 59/60 (98.3%) @ 16.3 s; argon-medium (58/60, L7 15/15) was not in `agy models` on 2026-12-01 |
 | Planning and harder builds (escalate from above) | `gemini-4-hydrogen-high` | 60/60 @ 26.9 s in Round 3 (not yet in the published report, which shows 43/43 @ 25.6 s) |
 | Harder logic that Hydrogen high fails | `gemini-4-neon-low`, `gemini-4-neon-medium` | Round 3, not yet published: neon-low 60/60 @ 21.7 s, L7 4/4, about 2.6 weekly quota points for 48 calls. Published: neon-medium 60/60 @ 37.4 s, 1.4 points per 12 calls (Hydrogen 0.6, a shared-batch average). Quota readings are rough and include other account use |
 | Advisor and architect: architecture and design calls, plan and diff sanity checks (alongside Fable where the host allows it) | `agy -p "..." --model gemini-4-neon-medium --output-format json </dev/null` | owner's choice, not a bench row; keep Neon quota for this; advisory only, the orchestrator decides |
 | Hard/uncovered build, or independent second-family review (agy Claude/GPT pool) | `claude-sonnet-5-5-medium` (builder), `claude-opus-5-5-medium` (planning/review, never `--effort`) | use when direct Claude/Codex is tight |
-| Build with a check (non-Gemini) | Codex `gpt-6.1-terra` low (`sol61` high for hard uncovered work) | `codex exec -m gpt-6.1-terra -c model_reasoning_effort=low -c service_tier=priority --cd <dir> --sandbox workspace-write "<task>" </dev/null` |
 | Unknown scope, browser/UI, sandbox | Devin | `devin-delegate --task "..." --workspace <trusted git repo>` |
 | Small mechanical work, never review | Grok | `grok -p "<task>" --cwd <dir> --always-approve --no-subagents </dev/null` |
 | Fallback when others are out | Haiku low (high after a failed check) | Agent tool, `model: haiku` |
@@ -55,7 +55,7 @@ Ids: `agy models`. The level is in the id; never pass `--effort` to orchestrator
 - Two separate agy quota pools: **Gemini** and **Claude/GPT** (the `claude-*` ids). Read both in `/usage`.
 - Max 3 concurrent calls. Floors: Gemini 5-hour remaining >= 15% and weekly remaining >= 15%; below either, stop launching. Overnight runs are allowed within the floors.
 - Hard stop on the first `RESOURCE_EXHAUSTED (code 429)` or `UNAVAILABLE (code 503)`: no retry loops, no repeats to average out a miss. Report the exact error text.
-- Quota-out ladder: Gemini pool out -> Claude/GPT agy pool (`claude-sonnet-5-5-medium`) for builds -> Codex -> Grok (mechanical) or Devin -> Sonnet builder. Claude/GPT pool out too -> direct Claude/Codex lanes.
+- Quota-out ladder for builds: Codex out -> Gemini pool -> Claude/GPT agy pool (`claude-sonnet-5-5-medium`) -> Grok (mechanical) or Devin -> Sonnet builder. Claude/GPT pool out too -> direct Claude lanes.
 
 ## gemini-api (media models; `agy -p` stays for coding runs on the Pro plan)
 Official `gemini-api` CLI. Key from the host secret store (free tier; never print it, redact `AIza...` in logs). Always `--dry-run` first, then one real call; `--output-format json` for machine output; `--async` for video.
