@@ -1,3 +1,3 @@
 # delegate-skill
 
-Routing for non-Claude agents: see `SKILL.md` (commands, tiered Gemini-via-agy routing) and your host staffing config (ladders). This repo is only that skill. Public repo: no billing, balances, or host-specific paths.
+One file, `SKILL.md`: lane commands for Codex, Gemini via `agy`, Devin and Grok. Ladders and quota rules live in the host config; do not copy host specifics here. This is a public repo: no billing, plan prices, balances or host-specific paths. Keep the skill `name: delegate-skill` and the heading "Picking the right delegate and model" (other repos cite it). Commit headers: `type(scope): subject [Agent: <model>]`.
