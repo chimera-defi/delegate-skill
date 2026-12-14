@@ -29,7 +29,7 @@ Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (sma
 | Task | Lane / model | Evidence |
 |---|---|---|
 | Bulk read, scan, summary (single or multi-file) | Haiku, high effort (Agent tool, `haiku-scanner` or `model: haiku`); not Gemini, whose quota is kept for Neon work | owner's choice, not a bench row |
-| Build with a check (first choice) | Codex gpt-6.3-astra medium for all tasks | `codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c service_tier=priority --cd <dir> --sandbox workspace-write "<task>" </dev/null` |
+| Build with a check (first choice) | Codex gpt-6.3-astra medium for all tasks | `codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c service_tier=priority --cd <dir> --sandbox danger-full-access --skip-git-repo-check "<task>" </dev/null` |
 | Bounded build / edit that Codex does not take | `gemini-4-hydrogen-medium` | 59/60 (98.3%) @ 16.3 s; argon-medium (58/60, L7 15/15) was not in `agy models` on 2026-12-01 |
 | Planning and harder builds (escalate from above) | `gemini-4-hydrogen-high` | 60/60 @ 26.9 s in Round 3 (not yet in the published report, which shows 43/43 @ 25.6 s) |
 | Harder logic that Hydrogen high fails | `gemini-4-neon-low`, `gemini-4-neon-medium` | Round 3, not yet published: neon-low 60/60 @ 21.7 s, L7 4/4, about 2.6 weekly quota points for 48 calls. Published: neon-medium 60/60 @ 37.4 s, 1.4 points per 12 calls (Hydrogen 0.6, a shared-batch average). Quota readings are rough and include other account use |
@@ -38,7 +38,7 @@ Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (sma
 | Unknown scope, browser/UI, sandbox | Devin | `devin-delegate --task "..." --workspace <trusted git repo>` |
 | Small mechanical work, never review | Grok | `grok -p "<task>" --cwd <dir> --always-approve --no-subagents </dev/null` |
 | Fallback when others are out | Haiku low (high after a failed check) | Agent tool, `model: haiku` |
-| Review | gpt-6.1-sol or Claude; Opus via agy for a second family; never Grok | host staffing file |
+| Review | gpt-6.3-astra medium plus a Fable `reviewer`; never gpt-6.1-sol or Grok | host staffing file |
 
 Judge output, not price: a weak result is redone on a stronger lane without asking. Anything user-facing (UI, copy, API design) needs Sonnet or Opus taste, never raw Devin or Haiku. Gemini output is advisory, never a review signature.
 
@@ -53,7 +53,7 @@ Ids: `agy models`. The level is in the id; never pass `--effort` to orchestrator
 
 ### Pools, stop rules, fallback
 - Two separate agy quota pools: **Gemini** and **Claude/GPT** (the `claude-*` ids). Read both in `/usage`. Neon and Hydrogen draw only on the Gemini row: "Claude and GPT models" at 0% does not mean Neon is out (misread twice on 12-14; a Neon run at 08:09Z succeeded while that row read 0%).
-- Max 3 concurrent calls. Floors: Gemini 5-hour remaining >= 15% and weekly remaining >= 15%; below either, stop launching. Overnight runs are allowed within the floors.
+- Max 6 concurrent calls. Floors: Gemini 5-hour remaining >= 15% and weekly remaining >= 15%; below either, stop launching. Overnight runs are allowed within the floors.
 - Hard stop on the first `RESOURCE_EXHAUSTED (code 429)` or `UNAVAILABLE (code 503)`: no retry loops, no repeats to average out a miss. Report the exact error text.
 - Quota-out ladder for builds: Codex out -> Gemini pool -> Claude/GPT agy pool (`claude-sonnet-5-5-medium`) -> Grok (mechanical) or Devin -> Sonnet builder. Claude/GPT pool out too -> direct Claude lanes.
 
