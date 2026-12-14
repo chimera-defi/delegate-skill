@@ -29,7 +29,7 @@ Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (sma
 | Task | Lane / model | Evidence |
 |---|---|---|
 | Bulk read, scan, summary (single or multi-file) | Haiku, high effort (Agent tool, `haiku-scanner` or `model: haiku`); not Gemini, whose quota is kept for Neon work | owner's choice, not a bench row |
-| Build with a check (first choice) | Codex `gpt-6.1-terra` low (`sol61` high for hard uncovered work) | `codex exec -m gpt-6.1-terra -c model_reasoning_effort=low -c service_tier=priority --cd <dir> --sandbox workspace-write "<task>" </dev/null` |
+| Build with a check (first choice) | Codex gpt-6.3-astra medium, low for chores | `codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c service_tier=priority --cd <dir> --sandbox workspace-write "<task>" </dev/null` |
 | Bounded build / edit that Codex does not take | `gemini-4-hydrogen-medium` | 59/60 (98.3%) @ 16.3 s; argon-medium (58/60, L7 15/15) was not in `agy models` on 2026-12-01 |
 | Planning and harder builds (escalate from above) | `gemini-4-hydrogen-high` | 60/60 @ 26.9 s in Round 3 (not yet in the published report, which shows 43/43 @ 25.6 s) |
 | Harder logic that Hydrogen high fails | `gemini-4-neon-low`, `gemini-4-neon-medium` | Round 3, not yet published: neon-low 60/60 @ 21.7 s, L7 4/4, about 2.6 weekly quota points for 48 calls. Published: neon-medium 60/60 @ 37.4 s, 1.4 points per 12 calls (Hydrogen 0.6, a shared-batch average). Quota readings are rough and include other account use |
