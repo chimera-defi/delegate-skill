@@ -52,7 +52,7 @@ Ids: `agy models`. The level is in the id; never pass `--effort` to orchestrator
 - Telemetry (free, no model call): `agy -p "/usage" --model gemini-4-hydrogen-low --output-format json </dev/null` before and after a batch.
 
 ### Pools, stop rules, fallback
-- Two separate agy quota pools: **Gemini** and **Claude/GPT** (the `claude-*` ids). Read both in `/usage`.
+- Two separate agy quota pools: **Gemini** and **Claude/GPT** (the `claude-*` ids). Read both in `/usage`. Neon and Hydrogen draw only on the Gemini row: "Claude and GPT models" at 0% does not mean Neon is out (misread twice on 12-14; a Neon run at 08:09Z succeeded while that row read 0%).
 - Max 3 concurrent calls. Floors: Gemini 5-hour remaining >= 15% and weekly remaining >= 15%; below either, stop launching. Overnight runs are allowed within the floors.
 - Hard stop on the first `RESOURCE_EXHAUSTED (code 429)` or `UNAVAILABLE (code 503)`: no retry loops, no repeats to average out a miss. Report the exact error text.
 - Quota-out ladder for builds: Codex out -> Gemini pool -> Claude/GPT agy pool (`claude-sonnet-5-5-medium`) -> Grok (mechanical) or Devin -> Sonnet builder. Claude/GPT pool out too -> direct Claude lanes.
