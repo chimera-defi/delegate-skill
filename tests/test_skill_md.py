@@ -45,7 +45,9 @@ HOST_PATH = re.compile(
 
 def frontmatter(text: str = SKILL) -> str:
     text = text.lstrip("\ufeff")
-    match = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
+    match = re.match(
+        r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", text, re.DOTALL
+    )
     if not match:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
     return match.group(1)
@@ -106,7 +108,21 @@ class FrontmatterTest(unittest.TestCase):
         self.assertIn("name: delegate-skill", frontmatter(text))
 
     def test_frontmatter_rejects_empty_input_cleanly(self):
-        for bad in ("", "---\n", "no frontmatter", "---\nname: x\n"):
+        for bad in ("", "---\n", "---\n---\n", "no frontmatter", "---\nname: x\n"):
+            with self.assertRaises(AssertionError):
+                frontmatter(bad)
+
+    def test_frontmatter_accepts_eof_closer_and_delimiter_whitespace(self):
+        for text in (
+            "---\nname: delegate-skill\n---",
+            "---\r\nname: delegate-skill\r\n---",
+            "--- \nname: delegate-skill\n---\t\nbody",
+            "---\nname: delegate-skill\n---  \r\nbody",
+        ):
+            self.assertIn("name: delegate-skill", frontmatter(text), repr(text))
+
+    def test_frontmatter_rejects_bad_closer_text(self):
+        for bad in ("---\nname: x\n--- x\nbody", "---\nname: x\n----\nbody"):
             with self.assertRaises(AssertionError):
                 frontmatter(bad)
 
@@ -114,6 +130,11 @@ class FrontmatterTest(unittest.TestCase):
         huge = "---\nname: delegate-skill\n---\n" + ("x " * 100000)
         self.assertIn("name: delegate-skill", frontmatter(huge))
         self.assertFalse(command_spans(huge))
+
+    def test_frontmatter_rejects_huge_unclosed_input(self):
+        huge = "---\n" + ("x " * 100000)
+        with self.assertRaises(AssertionError):
+            frontmatter(huge)
 
 
 class EdgeCaseTest(unittest.TestCase):
