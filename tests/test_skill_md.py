@@ -979,6 +979,10 @@ class EdgeCaseTest(unittest.TestCase):
             "Agent", listed, "SKILL.md routes to the Agent tool but does not allow it"
         )
 
+    def test_missing_frontmatter_is_rejected(self):
+        with self.assertRaises(AssertionError):
+            frontmatter("# no frontmatter here\n")
+
 
 class ContractTest(unittest.TestCase):
     def test_routing_heading_present_once(self):
