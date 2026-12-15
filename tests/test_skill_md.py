@@ -37,7 +37,7 @@ AGY_MODEL_IDS = {
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
 SECRET_ASSIGNMENT = re.compile(
-    r"(?i)(?:^|[^A-Za-z0-9])(api[_-]?key|token|password|secret)\s*[:=]\s*\S"
+    r"(?i)(?:^|[^A-Za-z0-9])(api[\s_-]?key|token|password|secret)\s*[:=]\s*\S"
 )
 HOST_PATH = re.compile(
     r"/home/|/Users/|/root/|~/|~[A-Za-z0-9_-]+/|\$HOME\b|[A-Za-z]:\\"
@@ -47,7 +47,7 @@ HOST_PATH = re.compile(
 @lru_cache(maxsize=8)
 def frontmatter(text: str = SKILL) -> str:
     text = text.lstrip("\ufeff")
-    match = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
+    match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", text, re.DOTALL)
     if not match:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
     return match.group(1)
@@ -58,20 +58,22 @@ def command_spans(text: str = SKILL) -> list[str]:
     """Command snippets: fenced code lines plus inline backtick spans with whitespace."""
     if "`" not in text:
         return []
-    fenced = re.findall(
-        r"(?ms)^```[^\n]*\r?\n(.*?)^```[ \t]*\r?$", text
-    )
-    spans = [
-        line.strip()
-        for block in fenced
-        for line in block.splitlines()
-        if line.strip()
-    ]
-    outside = (
-        re.sub(r"(?ms)^```[^\n]*\r?\n.*?^```[ \t]*\r?$", "", text)
-        if fenced
-        else text
-    )
+    spans = []
+    outside_lines = []
+    fence_len = 0
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip("\r")
+        if fence_len:
+            close = re.match(r"^ {0,3}(`{3,})[ \t]*$", line)
+            if close and len(close.group(1)) >= fence_len:
+                fence_len = 0
+            elif line.strip():
+                spans.append(line.strip())
+        elif re.match(r"^ {0,3}`{3,}", line):
+            fence_len = len(re.match(r"^ {0,3}(`+)", line).group(1))
+        else:
+            outside_lines.append(line)
+    outside = "\n".join(outside_lines)
     spans.extend(
         s for s in re.findall(r"`([^`\n]+)`", outside) if re.search(r"\s", s)
     )
@@ -161,6 +163,33 @@ class EdgeCaseTest(unittest.TestCase):
     def test_missing_frontmatter_is_rejected(self):
         with self.assertRaises(AssertionError):
             frontmatter("# no frontmatter here\n")
+
+    def test_unclosed_fence_is_still_scanned(self):
+        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
+        self.assertTrue(any("--effort" in s for s in spans))
+
+    def test_longer_fence_is_not_closed_by_shorter_run(self):
+        text = "````sh\na b\n```\nc d\n````\nafter `x y`"
+        self.assertEqual(command_spans(text), ["a b", "```", "c d", "x y"])
+
+    def test_indented_fences_are_scanned(self):
+        text = "  ```sh\n  codex-slot exec --model gpt-6.3-astra\n\n  ```\n"
+        spans = command_spans(text)
+        self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
+        self.assertEqual(command_spans(text), spans)
+
+    def test_multiple_inline_commands_on_one_line(self):
+        text = "run `codex-slot exec --model gpt-6.3-astra` then `grok -p x` now"
+        spans = command_spans(text)
+        self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
+        self.assertIn("grok -p x", spans)
+
+    def test_frontmatter_accepts_closing_fence_at_eof(self):
+        fm = frontmatter("---\nname: delegate-skill\n---")
+        self.assertIn("name: delegate-skill", fm)
+
+    def test_secret_scanner_catches_spaced_api_key(self):
+        self.assertIsNotNone(find_secret_material("API key: abc123"))
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
         if "Agent tool" not in SKILL:
