@@ -10,6 +10,7 @@ Run: python3 tests/test_skill_md.py
 """
 
 import re
+import time
 import unittest
 from pathlib import Path
 
@@ -53,21 +54,36 @@ def frontmatter(text: str = SKILL) -> str:
     return match.group(1)
 
 
+_FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
+
+
 def command_spans(text: str = SKILL) -> list[str]:
     """Command snippets: fenced code lines plus inline backtick spans with whitespace."""
-    fenced = re.findall(
-        r"(?ms)^```[^\n]*\r?\n(.*?)^```[ \t]*\r?$", text
-    )
-    spans = [
-        line.strip()
-        for block in fenced
-        for line in block.splitlines()
-        if line.strip()
-    ]
-    outside = re.sub(r"(?ms)^```[^\n]*\r?\n.*?^```[ \t]*\r?$", "", text)
-    spans.extend(
-        s for s in re.findall(r"`([^`\n]+)`", outside) if re.search(r"\s", s)
-    )
+    spans: list[str] = []
+    fence = None
+    for line in text.splitlines():
+        if fence is not None:
+            indent = len(line) - len(line.lstrip(" "))
+            close = _FENCE_CLOSE.match(line.lstrip(" ")) if indent <= 3 else None
+            if (
+                close
+                and close.group(1)[0] == fence[0]
+                and len(close.group(1)) >= len(fence)
+            ):
+                fence = None
+                continue
+            stripped = line.strip()
+            if stripped:
+                spans.append(stripped)
+            continue
+        opener = _FENCE_OPEN.match(line)
+        if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
+            fence = opener.group(1)
+            continue
+        spans.extend(
+            s for s in re.findall(r"`([^`\n]+)`", line) if re.search(r"\s", s)
+        )
     return spans
 
 
@@ -146,6 +162,33 @@ class EdgeCaseTest(unittest.TestCase):
 
     def test_empty_input_has_no_commands(self):
         self.assertEqual(command_spans(""), [])
+
+    def test_tilde_and_indented_fences_are_scanned(self):
+        self.assertIn(
+            "codex --effort high",
+            command_spans("~~~sh\ncodex --effort high\n~~~\n"),
+        )
+        self.assertIn(
+            "cmd --effort high",
+            command_spans("  ```sh\ncmd --effort high\n  ```\n"),
+        )
+
+    def test_longer_fence_keeps_inner_fences_as_content(self):
+        spans = command_spans("````md\n```sh\ncmd one\n```\ncmd two\n````\n")
+        for expected in ("```sh", "cmd one", "```", "cmd two"):
+            self.assertIn(expected, spans)
+
+    def test_unclosed_fence_content_is_still_scanned(self):
+        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
+        self.assertIn("codex-slot exec --effort high", spans)
+
+    def test_unclosed_fence_huge_input_is_linear(self):
+        malformed = "```sh\ncodex-slot exec --effort high\n" * 4000
+        start = time.monotonic()
+        spans = command_spans(malformed)
+        elapsed = time.monotonic() - start
+        self.assertTrue(any("--effort" in s for s in spans))
+        self.assertLess(elapsed, 2.0, f"command_spans took {elapsed:.2f}s")
 
     def test_secret_scanner_catches_prefixed_env_assignments(self):
         for sample in (
