@@ -55,26 +55,17 @@ def frontmatter(text: str = SKILL) -> str:
 
 @lru_cache(maxsize=8)
 def command_spans(text: str = SKILL) -> list[str]:
-    """Command snippets: fenced code lines plus inline backtick spans with whitespace."""
+    """Command snippets: fenced code lines and inline backtick spans with spaces."""
     if "`" not in text:
         return []
-    fenced = re.findall(
-        r"(?ms)^```[^\n]*\r?\n(.*?)^```[ \t]*\r?$", text
-    )
+    fenced = re.findall(r"(?ms)^```[^\n]*\r?\n(.*?)^```[ \t]*\r?$", text)
     spans = [
-        line.strip()
-        for block in fenced
-        for line in block.splitlines()
-        if line.strip()
+        line.strip() for block in fenced for line in block.splitlines() if line.strip()
     ]
     outside = (
-        re.sub(r"(?ms)^```[^\n]*\r?\n.*?^```[ \t]*\r?$", "", text)
-        if fenced
-        else text
+        re.sub(r"(?ms)^```[^\n]*\r?\n.*?^```[ \t]*\r?$", "", text) if fenced else text
     )
-    spans.extend(
-        s for s in re.findall(r"`([^`\n]+)`", outside) if re.search(r"\s", s)
-    )
+    spans.extend(s for s in re.findall(r"`([^`\n]+)`", outside) if re.search(r"\s", s))
     return spans
 
 
@@ -154,9 +145,7 @@ class EdgeCaseTest(unittest.TestCase):
             "/home/user/x",
             "C:\\Users\\x",
         ):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
+            self.assertIsNotNone(find_host_path(sample), f"missed host path {sample!r}")
 
     def test_missing_frontmatter_is_rejected(self):
         with self.assertRaises(AssertionError):
@@ -167,7 +156,9 @@ class EdgeCaseTest(unittest.TestCase):
             self.skipTest("SKILL.md does not reference the Agent tool")
         tools = frontmatter().split("allowed-tools:", 1)[1]
         listed = set(re.findall(r"(?m)^\s+-\s+(\S+)\s*$", tools))
-        self.assertIn("Agent", listed, "SKILL.md routes to the Agent tool but does not allow it")
+        self.assertIn(
+            "Agent", listed, "SKILL.md routes to the Agent tool but does not allow it"
+        )
 
 
 class ContractTest(unittest.TestCase):
@@ -189,7 +180,9 @@ class PublicRepoHygieneTest(unittest.TestCase):
     """AGENTS.md: public repo — no billing, plan prices, balances or host paths."""
 
     def test_no_currency_or_prices(self):
-        self.assertIsNone(re.search(r"US\$|\$\d|€\d|£\d", SKILL), "currency amount found")
+        self.assertIsNone(
+            re.search(r"US\$|\$\d|€\d|£\d", SKILL), "currency amount found"
+        )
         self.assertNotRegex(SKILL, r"(?i)\blist price\b|\bbilling\b")
 
     def test_no_account_balances(self):
@@ -266,7 +259,9 @@ class CommandSanityTest(unittest.TestCase):
         self.assertIn("RESOURCE_EXHAUSTED", SKILL)
         self.assertIn("UNAVAILABLE", SKILL)
         self.assertRegex(SKILL, r"no retry loops")
-        self.assertRegex(SKILL, r"Gemini 5-hour remaining >= 15% and weekly remaining >= 15%")
+        self.assertRegex(
+            SKILL, r"Gemini 5-hour remaining >= 15% and weekly remaining >= 15%"
+        )
         self.assertIn("Two separate agy quota pools", SKILL)
 
     def test_devin_exit_codes(self):
@@ -277,7 +272,9 @@ class CommandSanityTest(unittest.TestCase):
 
     def test_colab_meter_and_purchase_rules(self):
         self.assertRegex(SKILL, r"every session you start ends in `colab stop`")
-        self.assertRegex(SKILL, r"colab sessions` and `colab usage` must show none and 0\.00/hr")
+        self.assertRegex(
+            SKILL, r"colab sessions` and `colab usage` must show none and 0\.00/hr"
+        )
         self.assertIn("No purchases", SKILL)
         self.assertRegex(SKILL, r"run `colab usage` before and after each job")
 
