@@ -37,8 +37,9 @@ BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
 SECRET_ASSIGNMENT = re.compile(
     r"(?i)(?:^|[^A-Za-z0-9])(?:"
-    r"api[_-]?key|access[_-]?key(?:[_-]?id)?|secret(?:[_-]?key)?|"
-    r"private[_-]?key|client[_-]?secret|token|password|passwd|passphrase|"
+    r"api[_-]?\s?key|access[_-]?\s?key(?:[_-]?\s?id)?|"
+    r"secret(?:[_-]?\s?key)?|private[_-]?\s?key|client[_-]?\s?secret|"
+    r"token|password|passwd|passphrase|"
     r"credentials?|auth(?:orization)?"
     r")\s*[:=]\s*\S"
 )
@@ -197,6 +198,16 @@ class EdgeCaseTest(unittest.TestCase):
             "credential: ghp_abcdefghijklmnopqrstuvwxyz0123456789",
             "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
             "DATABASE_URL=postgres://user:pass@example.com/db",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_secret_scanner_catches_spaced_key_names(self):
+        for sample in (
+            "API key: abc123",
+            "Secret key: xyz",
+            "access key = foo",
         ):
             self.assertIsNotNone(
                 find_secret_material(sample), f"missed secret in {sample!r}"
