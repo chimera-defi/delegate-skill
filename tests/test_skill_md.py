@@ -68,18 +68,38 @@ def frontmatter(text: str = SKILL) -> str:
     return match.group(1)
 
 
+FENCE_OPEN = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
+
+
 def command_spans(text: str = SKILL) -> list[str]:
     """Command snippets: fenced code lines plus inline backtick spans with whitespace."""
-    fenced = re.findall(
-        r"(?ms)^```[^\n]*\r?\n(.*?)^```[ \t]*\r?$", text
-    )
-    spans = [
-        line.strip()
-        for block in fenced
-        for line in block.splitlines()
-        if line.strip()
-    ]
-    outside = re.sub(r"(?ms)^```[^\n]*\r?\n.*?^```[ \t]*\r?$", "", text)
+    spans = []
+    outside_lines = []
+    fence_char = ""
+    fence_len = 0
+    for line in text.splitlines():
+        if fence_char:
+            closer = re.match(
+                r"^[ \t]{0,3}" + re.escape(fence_char) + "{%d,}[ \t]*$" % fence_len,
+                line,
+            )
+            if closer:
+                fence_char = ""
+                fence_len = 0
+            else:
+                stripped = line.strip()
+                if stripped:
+                    spans.append(stripped)
+            continue
+        opener = FENCE_OPEN.match(line)
+        if opener and not (
+            opener.group(1).startswith("`") and "`" in opener.group(2)
+        ):
+            fence_char = opener.group(1)[0]
+            fence_len = len(opener.group(1))
+            continue
+        outside_lines.append(line)
+    outside = "\n".join(outside_lines)
     spans.extend(
         s for s in re.findall(r"`([^`\n]+)`", outside) if re.search(r"\s", s)
     )
@@ -131,6 +151,18 @@ class FrontmatterTest(unittest.TestCase):
 
 
 class EdgeCaseTest(unittest.TestCase):
+    def test_fenced_code_variants_are_scanned(self):
+        for text in (
+            "````sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n````\n",
+            "~~~sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n~~~\n",
+            "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n",
+        ):
+            spans = command_spans(text)
+            self.assertTrue(
+                any("--effort" in s for s in spans),
+                f"missed fenced command in {text!r}",
+            )
+
     def test_fenced_code_commands_are_scanned(self):
         text = "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n"
         spans = command_spans(text)
