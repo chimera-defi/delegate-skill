@@ -60,16 +60,17 @@ def command_spans(text: str = SKILL) -> list[str]:
         return []
     spans = []
     outside_lines = []
-    in_fence = False
+    fence_len = 0
     for raw_line in text.splitlines():
         line = raw_line.rstrip("\r")
-        if in_fence:
-            if re.match(r"^ {0,3}`{3,}[ \t]*$", line):
-                in_fence = False
+        if fence_len:
+            close = re.match(r"^ {0,3}(`{3,})[ \t]*$", line)
+            if close and len(close.group(1)) >= fence_len:
+                fence_len = 0
             elif line.strip():
                 spans.append(line.strip())
         elif re.match(r"^ {0,3}`{3,}", line):
-            in_fence = True
+            fence_len = len(re.match(r"^ {0,3}(`+)", line).group(1))
         else:
             outside_lines.append(line)
     outside = "\n".join(outside_lines)
@@ -166,6 +167,10 @@ class EdgeCaseTest(unittest.TestCase):
     def test_unclosed_fence_is_still_scanned(self):
         spans = command_spans("```sh\ncodex-slot exec --effort high\n")
         self.assertTrue(any("--effort" in s for s in spans))
+
+    def test_longer_fence_is_not_closed_by_shorter_run(self):
+        text = "````sh\na b\n```\nc d\n````\nafter `x y`"
+        self.assertEqual(command_spans(text), ["a b", "```", "c d", "x y"])
 
     def test_indented_fences_are_scanned(self):
         text = "  ```sh\n  codex-slot exec --model gpt-6.3-astra\n\n  ```\n"
