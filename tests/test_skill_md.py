@@ -36,16 +36,31 @@ AGY_MODEL_IDS = {
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
 
-def frontmatter() -> str:
-    match = re.match(r"\A---\n(.*?)\n---\n", SKILL, re.DOTALL)
+def frontmatter(text: str = SKILL) -> str:
+    text = text.lstrip("\ufeff")
+    match = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
     if not match:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
     return match.group(1)
 
 
-def command_spans() -> list[str]:
-    """Backtick spans that look like commands (contain whitespace)."""
-    return [s for s in re.findall(r"`([^`\n]+)`", SKILL) if re.search(r"\s", s)]
+def command_spans(text: str = SKILL) -> list[str]:
+    """Command snippets: fenced code lines plus inline backtick spans with whitespace."""
+    fenced = re.findall(
+        r"(?ms)^```[^\n]*\r?\n(.*?)^```[ \t]*\r?$", text
+    )
+    spans = [
+        line.strip()
+        for block in fenced
+        for line in block.splitlines()
+        if line.strip()
+    ]
+    outside = re.sub(r"(?ms)^```[^\n]*\r?\n.*?^```[ \t]*\r?$", "", text)
+    spans.extend(
+        s for s in re.findall(r"`([^`\n]+)`", outside) if re.search(r"\s", s)
+    )
+    return spans
+
 
 
 class FrontmatterTest(unittest.TestCase):
@@ -60,11 +75,38 @@ class FrontmatterTest(unittest.TestCase):
 
     def test_triggers_and_tools_are_lists(self):
         fm = frontmatter()
+        self.assertIn("allowed-tools:", fm, "missing allowed-tools list")
         triggers = re.findall(r"(?m)^\s+-\s+\S", fm.split("allowed-tools:")[0])
         self.assertGreaterEqual(len(triggers), 5, "expected a trigger list")
         tools = fm.split("allowed-tools:", 1)[1]
         self.assertIn("- Bash", tools)
         self.assertIn("- Read", tools)
+
+    def test_frontmatter_accepts_crlf_and_bom(self):
+        text = "\ufeff---\r\nname: delegate-skill\r\n---\r\nbody"
+        self.assertIn("name: delegate-skill", frontmatter(text))
+
+    def test_frontmatter_rejects_empty_input_cleanly(self):
+        for bad in ("", "---\n", "no frontmatter", "---\nname: x\n"):
+            with self.assertRaises(AssertionError):
+                frontmatter(bad)
+
+    def test_parse_huge_input_is_linear_enough(self):
+        huge = "---\nname: delegate-skill\n---\n" + ("x " * 100000)
+        self.assertIn("name: delegate-skill", frontmatter(huge))
+        self.assertFalse(command_spans(huge))
+
+
+class EdgeCaseTest(unittest.TestCase):
+    def test_fenced_code_commands_are_scanned(self):
+        text = "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n"
+        spans = command_spans(text)
+        self.assertTrue(any("--effort" in s for s in spans))
+        self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
+
+    def test_empty_input_has_no_commands(self):
+        self.assertEqual(command_spans(""), [])
+
 
 
 class ContractTest(unittest.TestCase):
