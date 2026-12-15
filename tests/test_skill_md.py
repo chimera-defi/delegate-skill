@@ -37,10 +37,14 @@ AGY_MODEL_IDS = {
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
 SECRET_ASSIGNMENT = re.compile(
-    r"(?i)(?:^|[^A-Za-z0-9])(api[_-]?key|token|password|secret)\s*[:=]\s*\S"
+    r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*"
+    r"(?:api[_-]?key|private[_-]?key|access[_-]?key|token|password|passwd|secret)"
+    r"s?(?![A-Za-z])[A-Za-z0-9_-]*\s*[:=]\s*\S"
 )
 HOST_PATH = re.compile(
-    r"/home/|/Users/|/root/|~/|~[A-Za-z0-9_-]+/|\$HOME\b|[A-Za-z]:\\"
+    r"/home/|/Users/|/root/|~/|~[A-Za-z0-9_-]+/|\$(?:HOME\b|\{HOME\})"
+    r"|%USERPROFILE%|(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
+    re.IGNORECASE,
 )
 
 
@@ -201,6 +205,24 @@ class EdgeCaseTest(unittest.TestCase):
                 find_secret_material(sample), f"missed secret in {sample!r}"
             )
 
+    def test_secret_scanner_catches_compound_and_private_keys(self):
+        for sample in (
+            "AWS_SECRET_ACCESS_KEY=abc123",
+            "export AWS_SECRET_ACCESS_KEY=abc123",
+            "AWS_ACCESS_KEY_ID=abc123",
+            "SECRET_KEY=s3cr3t",
+            "MY_TOKENS=xyz",
+            "DB_PASSWORD_HASH=abc",
+            "PRIVATE_KEY=abc",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_secret_scanner_ignores_plain_words(self):
+        for sample in ("tokenizer=bert", "monkey=banana", "secret store: ok"):
+            self.assertIsNone(find_secret_material(sample), repr(sample))
+
     def test_host_path_scanner_catches_tilde_and_home(self):
         for sample in (
             "~/secrets/key",
@@ -212,6 +234,22 @@ class EdgeCaseTest(unittest.TestCase):
             self.assertIsNotNone(
                 find_host_path(sample), f"missed host path {sample!r}"
             )
+
+    def test_host_path_scanner_catches_braced_home_and_windows_paths(self):
+        for sample in (
+            "${HOME}/.config/x",
+            "D:/work/repo",
+            "%USERPROFILE%\\x",
+            "~root/secret",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_ignores_urls(self):
+        self.assertIsNone(
+            find_host_path("https://chimericlabs.xyz/dispatchbench/")
+        )
 
     def test_missing_frontmatter_is_rejected(self):
         with self.assertRaises(AssertionError):
