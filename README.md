@@ -1,14 +1,15 @@
 # delegate-skill
 
-A Claude Code skill (`SKILL.md`) with the commands for each delegate lane: Gemini and Claude via `agy` (tiered model routing backed by DispatchBench Rounds 2-3), Codex, Devin, Grok.
+A Claude Code skill (`SKILL.md`) with the commands for each delegate lane: Gemini and Claude via `agy` (tiered model routing backed by DispatchBench Rounds 2-3), Codex, Devin, Grok, plus `gemini-api` for media/text models and Colab for GPU/TPU jobs.
 
 ## Quickstart
 
-Clone the repo, link the skill into Claude Code's skills directory, and run the contract tests:
+Clone the repo, create Claude Code's skills directory if needed, link the skill into it, and run the contract tests:
 
 ```sh
 git clone https://github.com/chimera-defi/delegate-skill.git
-ln -s "$(pwd)/delegate-skill" ~/.claude/skills/delegate-skill
+mkdir -p ~/.claude/skills
+ln -sfn "$(pwd)/delegate-skill" ~/.claude/skills/delegate-skill
 python3 delegate-skill/tests/test_skill_md.py
 ```
 
