@@ -35,17 +35,51 @@ AGY_MODEL_IDS = {
 # but never inside an actual command snippet.
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
+SECRET_ASSIGNMENT = re.compile(
+    r"(?i)(?:^|[^A-Za-z0-9])(api[_-]?key|token|password|secret)\s*[:=]\s*\S"
+)
+HOST_PATH = re.compile(
+    r"/home/|/Users/|/root/|~/|~[A-Za-z0-9_-]+/|\$HOME\b|[A-Za-z]:\\"
+)
 
-def frontmatter() -> str:
-    match = re.match(r"\A---\n(.*?)\n---\n", SKILL, re.DOTALL)
+
+def frontmatter(text: str = SKILL) -> str:
+    text = text.lstrip("\ufeff")
+    match = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
     if not match:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
     return match.group(1)
 
 
-def command_spans() -> list[str]:
-    """Backtick spans that look like commands (contain whitespace)."""
-    return [s for s in re.findall(r"`([^`\n]+)`", SKILL) if re.search(r"\s", s)]
+def command_spans(text: str = SKILL) -> list[str]:
+    """Command snippets: fenced code lines plus inline backtick spans with whitespace."""
+    fenced = re.findall(
+        r"(?ms)^```[^\n]*\r?\n(.*?)^```[ \t]*\r?$", text
+    )
+    spans = [
+        line.strip()
+        for block in fenced
+        for line in block.splitlines()
+        if line.strip()
+    ]
+    outside = re.sub(r"(?ms)^```[^\n]*\r?\n.*?^```[ \t]*\r?$", "", text)
+    spans.extend(
+        s for s in re.findall(r"`([^`\n]+)`", outside) if re.search(r"\s", s)
+    )
+    return spans
+
+
+def find_secret_material(text: str = SKILL):
+    checks = (
+        re.search(r"AIza[0-9A-Za-z_-]{10,}", text),
+        re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", text),
+        SECRET_ASSIGNMENT.search(text),
+    )
+    return next((m for m in checks if m), None)
+
+
+def find_host_path(text: str = SKILL):
+    return HOST_PATH.search(text)
 
 
 class FrontmatterTest(unittest.TestCase):
@@ -60,11 +94,71 @@ class FrontmatterTest(unittest.TestCase):
 
     def test_triggers_and_tools_are_lists(self):
         fm = frontmatter()
+        self.assertIn("allowed-tools:", fm, "missing allowed-tools list")
         triggers = re.findall(r"(?m)^\s+-\s+\S", fm.split("allowed-tools:")[0])
         self.assertGreaterEqual(len(triggers), 5, "expected a trigger list")
         tools = fm.split("allowed-tools:", 1)[1]
         self.assertIn("- Bash", tools)
         self.assertIn("- Read", tools)
+
+    def test_frontmatter_accepts_crlf_and_bom(self):
+        text = "\ufeff---\r\nname: delegate-skill\r\n---\r\nbody"
+        self.assertIn("name: delegate-skill", frontmatter(text))
+
+    def test_frontmatter_rejects_empty_input_cleanly(self):
+        for bad in ("", "---\n", "no frontmatter", "---\nname: x\n"):
+            with self.assertRaises(AssertionError):
+                frontmatter(bad)
+
+    def test_parse_huge_input_is_linear_enough(self):
+        huge = "---\nname: delegate-skill\n---\n" + ("x " * 100000)
+        self.assertIn("name: delegate-skill", frontmatter(huge))
+        self.assertFalse(command_spans(huge))
+
+
+class EdgeCaseTest(unittest.TestCase):
+    def test_fenced_code_commands_are_scanned(self):
+        text = "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n"
+        spans = command_spans(text)
+        self.assertTrue(any("--effort" in s for s in spans))
+        self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
+
+    def test_empty_input_has_no_commands(self):
+        self.assertEqual(command_spans(""), [])
+
+    def test_secret_scanner_catches_prefixed_env_assignments(self):
+        for sample in (
+            "GEMINI_API_KEY=abc123",
+            "MY_TOKEN=xyz",
+            "GITHUB_SECRET: s3cr3t",
+            "password=abc",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_tilde_and_home(self):
+        for sample in (
+            "~/secrets/key",
+            "~/.claude/skills",
+            "$HOME/.config/x",
+            "/home/user/x",
+            "C:\\Users\\x",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_missing_frontmatter_is_rejected(self):
+        with self.assertRaises(AssertionError):
+            frontmatter("# no frontmatter here\n")
+
+    def test_agent_tool_allowed_when_skill_uses_it(self):
+        if "Agent tool" not in SKILL:
+            self.skipTest("SKILL.md does not reference the Agent tool")
+        tools = frontmatter().split("allowed-tools:", 1)[1]
+        listed = set(re.findall(r"(?m)^\s+-\s+(\S+)\s*$", tools))
+        self.assertIn("Agent", listed, "SKILL.md routes to the Agent tool but does not allow it")
 
 
 class ContractTest(unittest.TestCase):
@@ -96,13 +190,20 @@ class PublicRepoHygieneTest(unittest.TestCase):
         )
 
     def test_no_host_specific_paths(self):
-        for pattern in (r"/home/", r"/Users/", r"/root/", r"~/.config/", r"[A-Za-z]:\\"):
-            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
+        self.assertIsNone(find_host_path(SKILL), "host-specific path found")
 
     def test_no_secret_material(self):
-        self.assertIsNone(re.search(r"AIza[0-9A-Za-z_-]{10,}", SKILL))
-        self.assertIsNone(re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", SKILL))
-        self.assertIsNone(re.search(r"(?i)\b(api[_-]?key|token|password)\s*[:=]\s*\S", SKILL))
+        self.assertIsNone(find_secret_material(SKILL), "secret material found")
+
+    def test_no_plan_prices_or_credit_balances(self):
+        self.assertIsNone(
+            re.search(r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balance\b", SKILL),
+            "plan price or credit balance wording found",
+        )
+
+    def test_no_other_host_paths(self):
+        for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
+            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
 
 
 class CommandSanityTest(unittest.TestCase):
@@ -138,6 +239,38 @@ class CommandSanityTest(unittest.TestCase):
 
     def test_concurrency_cap_documented(self):
         self.assertRegex(SKILL, r"(?i)max\s+6\s+concurrent")
+
+    def test_review_lane_guards(self):
+        review_row = next(
+            (line for line in SKILL.splitlines() if line.startswith("| Review |")),
+            None,
+        )
+        self.assertIsNotNone(review_row, "no Review row in the routing table")
+        self.assertIn("gpt-6.3-astra", review_row)
+        self.assertIn("Fable", review_row)
+        self.assertRegex(review_row, r"never `?gpt-6\.1-sol`? or Grok")
+        self.assertIn("Gemini output is advisory, never a review signature", SKILL)
+        self.assertRegex(SKILL, r"(?i)Small mechanical work, never review")
+
+    def test_agy_stop_rules(self):
+        self.assertRegex(SKILL, r"(?i)Hard stop on the first.*429.*503")
+        self.assertIn("RESOURCE_EXHAUSTED", SKILL)
+        self.assertIn("UNAVAILABLE", SKILL)
+        self.assertRegex(SKILL, r"no retry loops")
+        self.assertRegex(SKILL, r"Gemini 5-hour remaining >= 15% and weekly remaining >= 15%")
+        self.assertIn("Two separate agy quota pools", SKILL)
+
+    def test_devin_exit_codes(self):
+        self.assertRegex(SKILL, r"Exit 126:.*Do not retry")
+        self.assertRegex(SKILL, r"Exit 124: timed out")
+        self.assertIn("DEVIN_DELEGATE_TIMEOUT", SKILL)
+        self.assertIn("default 600 s", SKILL)
+
+    def test_colab_meter_and_purchase_rules(self):
+        self.assertRegex(SKILL, r"every session you start ends in `colab stop`")
+        self.assertRegex(SKILL, r"colab sessions` and `colab usage` must show none and 0\.00/hr")
+        self.assertIn("No purchases", SKILL)
+        self.assertRegex(SKILL, r"run `colab usage` before and after each job")
 
 
 if __name__ == "__main__":
