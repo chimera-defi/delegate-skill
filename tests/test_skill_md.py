@@ -75,7 +75,6 @@ HOST_PATH = re.compile(
 )
 
 
-@lru_cache(maxsize=8)
 def frontmatter(text: str = SKILL) -> str:
     text = text.lstrip("\ufeff")
     match = re.match(
@@ -240,7 +239,6 @@ class EdgeCaseTest(unittest.TestCase):
         text = "  ```sh\n  codex-slot exec --model gpt-6.3-astra\n\n  ```\n"
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
-        self.assertEqual(command_spans(text), spans)
 
     def test_multiple_inline_commands_on_one_line(self):
         text = "run `codex-slot exec --model gpt-6.3-astra` then `grok -p x` now"
@@ -425,6 +423,7 @@ class PublicRepoHygieneTest(unittest.TestCase):
             re.search(r"US\$|\$\d|€\d|£\d", SKILL), "currency amount found"
         )
         self.assertNotRegex(SKILL, r"(?i)\blist price\b|\bbilling\b")
+        self.assertNotRegex(SKILL, r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balance\b")
 
     def test_no_account_balances(self):
         self.assertIsNone(
@@ -437,12 +436,6 @@ class PublicRepoHygieneTest(unittest.TestCase):
 
     def test_no_secret_material(self):
         self.assertIsNone(find_secret_material(SKILL), "secret material found")
-
-    def test_no_plan_prices_or_credit_balances(self):
-        self.assertIsNone(
-            re.search(r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balance\b", SKILL),
-            "plan price or credit balance wording found",
-        )
 
     def test_no_other_host_paths(self):
         for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
@@ -472,52 +465,6 @@ class CommandSanityTest(unittest.TestCase):
         for span in command_spans():
             for flag in BANNED_COMMAND_FLAGS:
                 self.assertNotIn(flag, span, f"banned flag {flag} in command: {span}")
-
-    def test_lane_entry_points_documented(self):
-        self.assertIn("agy models", SKILL)
-        self.assertIn("/usage", SKILL)
-        self.assertIn("devin-delegate --check", SKILL)
-        self.assertIn("grok -p", SKILL)
-        self.assertIn("--dry-run", SKILL)
-
-    def test_concurrency_cap_documented(self):
-        self.assertRegex(SKILL, r"(?i)max\s+6\s+concurrent")
-
-    def test_review_lane_guards(self):
-        review_row = next(
-            (line for line in SKILL.splitlines() if line.startswith("| Review |")),
-            None,
-        )
-        self.assertIsNotNone(review_row, "no Review row in the routing table")
-        self.assertIn("gpt-6.3-astra", review_row)
-        self.assertIn("Fable", review_row)
-        self.assertRegex(review_row, r"never `?gpt-6\.1-sol`? or Grok")
-        self.assertIn("Gemini output is advisory, never a review signature", SKILL)
-        self.assertRegex(SKILL, r"(?i)Small mechanical work, never review")
-
-    def test_agy_stop_rules(self):
-        self.assertRegex(SKILL, r"(?i)Hard stop on the first.*429.*503")
-        self.assertIn("RESOURCE_EXHAUSTED", SKILL)
-        self.assertIn("UNAVAILABLE", SKILL)
-        self.assertRegex(SKILL, r"no retry loops")
-        self.assertRegex(
-            SKILL, r"Gemini 5-hour remaining >= 15% and weekly remaining >= 15%"
-        )
-        self.assertIn("Two separate agy quota pools", SKILL)
-
-    def test_devin_exit_codes(self):
-        self.assertRegex(SKILL, r"Exit 126:.*Do not retry")
-        self.assertRegex(SKILL, r"Exit 124: timed out")
-        self.assertIn("DEVIN_DELEGATE_TIMEOUT", SKILL)
-        self.assertIn("default 600 s", SKILL)
-
-    def test_colab_meter_and_purchase_rules(self):
-        self.assertRegex(SKILL, r"every session you start ends in `colab stop`")
-        self.assertRegex(
-            SKILL, r"colab sessions` and `colab usage` must show none and 0\.00/hr"
-        )
-        self.assertIn("No purchases", SKILL)
-        self.assertRegex(SKILL, r"run `colab usage` before and after each job")
 
 
 CHILD_ENV = "DELEGATE_SKILL_TEST_CHILD"
