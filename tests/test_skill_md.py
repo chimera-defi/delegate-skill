@@ -56,7 +56,11 @@ SECRET_VALUE_PATTERNS = (
     re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
 )
 HOST_PATH = re.compile(
-    r"/home/|/Users/|/root/|~/|~[A-Za-z0-9_-]+/|\$HOME\b|[A-Za-z]:\\"
+    r"/home/|/Users/|/root/|/etc/|~/|~[A-Za-z0-9_-]+/|"
+    r"\$\{(?:HOME|USERPROFILE|APPDATA)\}|"
+    r"\$(?:HOME|USERPROFILE|APPDATA)\b|"
+    r"(?i:%(?:USERPROFILE|APPDATA|HOMEPATH)%)|"
+    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]"
 )
 
 
@@ -205,6 +209,18 @@ class EdgeCaseTest(unittest.TestCase):
             "$HOME/.config/x",
             "/home/user/x",
             "C:\\Users\\x",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_home_variants_and_windows_slashes(self):
+        for sample in (
+            "${HOME}/.config/x",
+            "%USERPROFILE%\\secrets",
+            "%appdata%\\token",
+            "C:/Users/x",
+            "/etc/passwd",
         ):
             self.assertIsNotNone(
                 find_host_path(sample), f"missed host path {sample!r}"
