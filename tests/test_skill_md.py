@@ -57,7 +57,7 @@ SECRET_VALUE_PATTERNS = (
     re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
 )
 HOST_PATH = re.compile(
-    r"/home/|/Users/|/root/|/etc/|~/|~[A-Za-z0-9_-]+/|"
+    r"/(?:home|Users|root|etc)\b|~/|~[A-Za-z0-9_-]+/|"
     r"\$\{(?:HOME|USERPROFILE|APPDATA)\}|"
     r"\$(?:HOME|USERPROFILE|APPDATA)\b|"
     r"(?i:%(?:USERPROFILE|APPDATA|HOMEPATH)%)|"
@@ -233,6 +233,12 @@ class EdgeCaseTest(unittest.TestCase):
             "C:/Users/x",
             "/etc/passwd",
         ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_bare_system_dirs(self):
+        for sample in ("ls /root", "cd /home", "cat /etc", "ls /Users"):
             self.assertIsNotNone(
                 find_host_path(sample), f"missed host path {sample!r}"
             )
