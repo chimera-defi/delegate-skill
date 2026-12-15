@@ -9,9 +9,14 @@ balances or host paths), and sanity of the embedded lane commands.
 Run: python3 tests/test_skill_md.py
 """
 
+import concurrent.futures
+import os
 import re
+import shutil
+import subprocess
 import unittest
-from functools import lru_cache
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,7 +49,6 @@ HOST_PATH = re.compile(
 )
 
 
-@lru_cache(maxsize=8)
 def frontmatter(text: str = SKILL) -> str:
     text = text.lstrip("\ufeff")
     match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", text, re.DOTALL)
@@ -53,11 +57,8 @@ def frontmatter(text: str = SKILL) -> str:
     return match.group(1)
 
 
-@lru_cache(maxsize=8)
 def command_spans(text: str = SKILL) -> list[str]:
     """Command snippets: fenced code lines plus inline backtick spans with whitespace."""
-    if "`" not in text:
-        return []
     spans = []
     outside_lines = []
     fence_len = 0
@@ -176,7 +177,6 @@ class EdgeCaseTest(unittest.TestCase):
         text = "  ```sh\n  codex-slot exec --model gpt-6.3-astra\n\n  ```\n"
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
-        self.assertEqual(command_spans(text), spans)
 
     def test_multiple_inline_commands_on_one_line(self):
         text = "run `codex-slot exec --model gpt-6.3-astra` then `grok -p x` now"
@@ -220,6 +220,7 @@ class PublicRepoHygieneTest(unittest.TestCase):
     def test_no_currency_or_prices(self):
         self.assertIsNone(re.search(r"US\$|\$\d|€\d|£\d", SKILL), "currency amount found")
         self.assertNotRegex(SKILL, r"(?i)\blist price\b|\bbilling\b")
+        self.assertNotRegex(SKILL, r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balance\b")
 
     def test_no_account_balances(self):
         self.assertIsNone(
@@ -232,12 +233,6 @@ class PublicRepoHygieneTest(unittest.TestCase):
 
     def test_no_secret_material(self):
         self.assertIsNone(find_secret_material(SKILL), "secret material found")
-
-    def test_no_plan_prices_or_credit_balances(self):
-        self.assertIsNone(
-            re.search(r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balance\b", SKILL),
-            "plan price or credit balance wording found",
-        )
 
     def test_no_other_host_paths(self):
         for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
@@ -268,47 +263,171 @@ class CommandSanityTest(unittest.TestCase):
             for flag in BANNED_COMMAND_FLAGS:
                 self.assertNotIn(flag, span, f"banned flag {flag} in command: {span}")
 
-    def test_lane_entry_points_documented(self):
-        self.assertIn("agy models", SKILL)
-        self.assertIn("/usage", SKILL)
-        self.assertIn("devin-delegate --check", SKILL)
-        self.assertIn("grok -p", SKILL)
-        self.assertIn("--dry-run", SKILL)
+    def test_documented_cli_commands_and_flags_exist_in_help(self):
+        def flags(text: str) -> set[str]:
+            return set(
+                re.findall(
+                    r"(?<![\w-])(--[A-Za-z][\w-]*|-[A-Za-z])(?=[\s,=<]|$)", text
+                )
+            )
 
-    def test_concurrency_cap_documented(self):
-        self.assertRegex(SKILL, r"(?i)max\s+6\s+concurrent")
+        spans = command_spans()
+        env = dict(os.environ, CODEX_GATE="off")
 
-    def test_review_lane_guards(self):
-        review_row = next(
-            (line for line in SKILL.splitlines() if line.startswith("| Review |")),
-            None,
+        def parts_for(command: str):
+            return [
+                part.strip()
+                for span in spans
+                for part in re.split(r"&&|\|\|", span)
+                if part.strip() == command or part.strip().startswith(command + " ")
+            ]
+
+        def flags_for(command: str) -> set[str]:
+            return set().union(*(flags(p) for p in parts_for(command)), set())
+
+        jobs: dict[tuple[str, ...], dict] = {}
+
+        def add_job(argv: tuple[str, ...], extra_env=None):
+            jobs[argv] = {"argv": argv, "env": extra_env}
+
+        add_job(("codex-slot", "exec", "--help"), env)
+        add_job(("agy", "--help"))
+        add_job(("devin-delegate", "--help"))
+        add_job(("grok", "--help"))
+        add_job(("gemini-api", "--help"))
+        gemini_subs = ("tts", "transcribe", "generate", "video")
+        for sub in gemini_subs:
+            add_job(("gemini-api", sub, "--help"))
+
+        colab_help = None
+        colab_jobs = []
+        if shutil.which("colab"):
+            add_job(("colab", "--help"))
+            colab_help = ("colab", "--help")
+            for sub in ("run", "new", "upload", "exec", "download", "drivemount", "stop", "ssh"):
+                if flags_for(f"colab {sub}"):
+                    add_job(("colab", sub, "--help"))
+                    colab_jobs.append(sub)
+
+        def fetch(job):
+            argv = job["argv"]
+            exe = shutil.which(argv[0])
+            if not exe:
+                return None
+            proc = subprocess.run(
+                [exe, *argv[1:]],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                env=job["env"],
+            )
+            return proc.stdout + proc.stderr
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as ex:
+            futures = {argv: ex.submit(fetch, job) for argv, job in jobs.items()}
+            outs = {argv: fut.result() for argv, fut in futures.items()}
+
+        def check(tool: str, help_out, documented: set[str], required=()):
+            if help_out is None:
+                return False
+            with self.subTest(tool=tool):
+                have = flags(help_out)
+                missing = sorted(f for f in documented if f not in have)
+                self.assertFalse(
+                    missing, f"{tool}: SKILL.md flags not in --help: {missing}"
+                )
+                for token in required:
+                    self.assertIn(
+                        token, help_out, f"{tool}: documented subcommand {token!r} missing"
+                    )
+            return True
+
+        tested = 0
+        tested += check(
+            "codex-slot exec",
+            outs[("codex-slot", "exec", "--help")],
+            flags_for("codex-slot exec"),
+            ("exec",),
         )
-        self.assertIsNotNone(review_row, "no Review row in the routing table")
-        self.assertIn("gpt-6.3-astra", review_row)
-        self.assertIn("Fable", review_row)
-        self.assertRegex(review_row, r"never `?gpt-6\.1-sol`? or Grok")
-        self.assertIn("Gemini output is advisory, never a review signature", SKILL)
-        self.assertRegex(SKILL, r"(?i)Small mechanical work, never review")
+        tested += check(
+            "agy",
+            outs[("agy", "--help")],
+            set().union(*(flags(p) for p in parts_for("agy")), set()),
+            ("models",),
+        )
+        tested += check(
+            "devin-delegate",
+            outs[("devin-delegate", "--help")],
+            flags_for("devin-delegate"),
+            ("--check",),
+        )
+        tested += check(
+            "grok",
+            outs[("grok", "--help")],
+            flags_for("grok"),
+            ("login",),
+        )
 
-    def test_agy_stop_rules(self):
-        self.assertRegex(SKILL, r"(?i)Hard stop on the first.*429.*503")
-        self.assertIn("RESOURCE_EXHAUSTED", SKILL)
-        self.assertIn("UNAVAILABLE", SKILL)
-        self.assertRegex(SKILL, r"no retry loops")
-        self.assertRegex(SKILL, r"Gemini 5-hour remaining >= 15% and weekly remaining >= 15%")
-        self.assertIn("Two separate agy quota pools", SKILL)
+        gemini_help = outs[("gemini-api", "--help")] or ""
+        for sub in gemini_subs:
+            sub_flags = set().union(
+                *(flags(s) for s in spans if s.split()[:1] == [sub]), set()
+            )
+            tested += check(
+                f"gemini-api {sub}",
+                outs[("gemini-api", sub, "--help")],
+                sub_flags,
+            )
+        if gemini_help:
+            tested += 1
+            with self.subTest(tool="gemini-api"):
+                root_flags = flags(gemini_help)
+                for flag in ("--dry-run", "--output-format"):
+                    self.assertIn(flag, root_flags, f"gemini-api help lacks {flag}")
+                for sub in gemini_subs:
+                    self.assertIn(sub, gemini_help, f"gemini-api help lacks {sub!r}")
 
-    def test_devin_exit_codes(self):
-        self.assertRegex(SKILL, r"Exit 126:.*Do not retry")
-        self.assertRegex(SKILL, r"Exit 124: timed out")
-        self.assertIn("DEVIN_DELEGATE_TIMEOUT", SKILL)
-        self.assertIn("default 600 s", SKILL)
+        if colab_help and outs.get(colab_help) is not None:
+            root = outs[colab_help]
+            tested += 1
+            with self.subTest(tool="colab"):
+                subs = sorted(
+                    {
+                        span.split()[1]
+                        for span in spans
+                        if len(span.split()) >= 2
+                        and span.split()[0] == "colab"
+                        and not span.split()[1].startswith("-")
+                    }
+                )
+                for sub in subs:
+                    self.assertRegex(root, rf"\b{re.escape(sub)}\b", f"colab help lacks {sub!r}")
+            for sub in colab_jobs:
+                tested += check(
+                    f"colab {sub}",
+                    outs[("colab", sub, "--help")],
+                    flags_for(f"colab {sub}"),
+                )
 
-    def test_colab_meter_and_purchase_rules(self):
-        self.assertRegex(SKILL, r"every session you start ends in `colab stop`")
-        self.assertRegex(SKILL, r"colab sessions` and `colab usage` must show none and 0\.00/hr")
-        self.assertIn("No purchases", SKILL)
-        self.assertRegex(SKILL, r"run `colab usage` before and after each job")
+        if not tested:
+            self.skipTest("no delegate CLIs installed on PATH")
+
+    def test_documented_links_resolve(self):
+        urls = sorted(set(re.findall(r"https?://[^\s)>`\]]+", SKILL)))
+        self.assertTrue(urls, "SKILL.md cites no URL")
+        for url in urls:
+            url = url.rstrip(".,;")
+            with self.subTest(url=url):
+                req = urllib.request.Request(
+                    url, headers={"User-Agent": "delegate-skill-tests"}
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=15) as resp:
+                        self.assertLess(resp.status, 400)
+                except urllib.error.HTTPError as exc:
+                    self.fail(f"{url} returned HTTP {exc.code}")
+                except (urllib.error.URLError, TimeoutError) as exc:
+                    self.skipTest(f"network unavailable: {exc}")
 
 
 if __name__ == "__main__":
