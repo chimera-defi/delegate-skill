@@ -36,8 +36,9 @@ AGY_MODEL_IDS = {
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
 
-def frontmatter() -> str:
-    match = re.match(r"\A---\n(.*?)\n---\n", SKILL, re.DOTALL)
+def frontmatter(text: str | None = None) -> str:
+    text = SKILL if text is None else text
+    match = re.match(r"\A---\n(.*?)\n---\n", text, re.DOTALL)
     if not match:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
     return match.group(1)
@@ -65,6 +66,17 @@ class FrontmatterTest(unittest.TestCase):
         tools = fm.split("allowed-tools:", 1)[1]
         self.assertIn("- Bash", tools)
         self.assertIn("- Read", tools)
+
+    def test_missing_frontmatter_is_rejected(self):
+        with self.assertRaises(AssertionError):
+            frontmatter("# no frontmatter here\n")
+
+    def test_agent_tool_allowed_when_skill_uses_it(self):
+        if "Agent tool" not in SKILL:
+            self.skipTest("SKILL.md does not reference the Agent tool")
+        tools = frontmatter().split("allowed-tools:", 1)[1]
+        listed = set(re.findall(r"(?m)^\s+-\s+(\S+)\s*$", tools))
+        self.assertIn("Agent", listed, "SKILL.md routes to the Agent tool but does not allow it")
 
 
 class ContractTest(unittest.TestCase):
@@ -104,6 +116,16 @@ class PublicRepoHygieneTest(unittest.TestCase):
         self.assertIsNone(re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", SKILL))
         self.assertIsNone(re.search(r"(?i)\b(api[_-]?key|token|password)\s*[:=]\s*\S", SKILL))
 
+    def test_no_plan_prices_or_credit_balances(self):
+        self.assertIsNone(
+            re.search(r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balance\b", SKILL),
+            "plan price or credit balance wording found",
+        )
+
+    def test_no_other_host_paths(self):
+        for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
+            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
+
 
 class CommandSanityTest(unittest.TestCase):
     def test_codex_build_row_uses_codex_slot(self):
@@ -138,6 +160,38 @@ class CommandSanityTest(unittest.TestCase):
 
     def test_concurrency_cap_documented(self):
         self.assertRegex(SKILL, r"(?i)max\s+6\s+concurrent")
+
+    def test_review_lane_guards(self):
+        review_row = next(
+            (line for line in SKILL.splitlines() if line.startswith("| Review |")),
+            None,
+        )
+        self.assertIsNotNone(review_row, "no Review row in the routing table")
+        self.assertIn("gpt-6.3-astra", review_row)
+        self.assertIn("Fable", review_row)
+        self.assertRegex(review_row, r"never `?gpt-6\.1-sol`? or Grok")
+        self.assertIn("Gemini output is advisory, never a review signature", SKILL)
+        self.assertRegex(SKILL, r"(?i)Small mechanical work, never review")
+
+    def test_agy_stop_rules(self):
+        self.assertRegex(SKILL, r"(?i)Hard stop on the first.*429.*503")
+        self.assertIn("RESOURCE_EXHAUSTED", SKILL)
+        self.assertIn("UNAVAILABLE", SKILL)
+        self.assertRegex(SKILL, r"no retry loops")
+        self.assertRegex(SKILL, r"Gemini 5-hour remaining >= 15% and weekly remaining >= 15%")
+        self.assertIn("Two separate agy quota pools", SKILL)
+
+    def test_devin_exit_codes(self):
+        self.assertRegex(SKILL, r"Exit 126:.*Do not retry")
+        self.assertRegex(SKILL, r"Exit 124: timed out")
+        self.assertIn("DEVIN_DELEGATE_TIMEOUT", SKILL)
+        self.assertIn("default 600 s", SKILL)
+
+    def test_colab_meter_and_purchase_rules(self):
+        self.assertRegex(SKILL, r"every session you start ends in `colab stop`")
+        self.assertRegex(SKILL, r"colab sessions` and `colab usage` must show none and 0\.00/hr")
+        self.assertIn("No purchases", SKILL)
+        self.assertRegex(SKILL, r"run `colab usage` before and after each job")
 
 
 if __name__ == "__main__":

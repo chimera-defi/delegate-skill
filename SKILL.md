@@ -16,6 +16,7 @@ triggers:
 allowed-tools:
   - Bash
   - Read
+  - Agent
 ---
 
 # Delegate routing
