@@ -9,8 +9,16 @@ balances or host paths), and sanity of the embedded lane commands.
 Run: python3 tests/test_skill_md.py
 """
 
+import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,51 +44,84 @@ AGY_MODEL_IDS = {
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
 SECRET_ASSIGNMENT = re.compile(
-    r"(?i)(?:^|[^A-Za-z0-9])(api[\s_-]?key|token|password|secret)\s*[:=]\s*\S"
+    r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*"
+    r"(?:api[ \t_-]*key|private[ \t_-]*key|access[ \t_-]*key(?:[ \t_-]*id)?|"
+    r"secret(?:[ \t_-]*key)?|client[ \t_-]*secret|token|password|passwd|"
+    r"passphrase|credentials?|auth(?:orization)?)"
+    r"s?(?![A-Za-z])[A-Za-z0-9_-]*\s*[:=]\s*\S"
+)
+SECRET_VALUE_PATTERNS = (
+    re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
+    re.compile(r"://[^\s/:@]+:[^\s/@]+@[^\s]+"),
+    re.compile(
+        r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
+    ),
 )
 HOST_PATH = re.compile(
-    r"/home/|/Users/|/root/|~/|~[A-Za-z0-9_-]+/|\$HOME\b|[A-Za-z]:\\"
+    r"(?<![A-Za-z0-9])/(?:home|Users|root|etc)\b|~/|~[A-Za-z0-9_-]+/|"
+    r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\}|"
+    r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
+    r"%(?:USERPROFILE|APPDATA|HOMEPATH)%|"
+    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
+    re.IGNORECASE,
 )
 
 
 def frontmatter(text: str = SKILL) -> str:
     text = text.lstrip("\ufeff")
-    match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", text, re.DOTALL)
+    match = re.match(
+        r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", text, re.DOTALL
+    )
     if not match:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
     return match.group(1)
 
 
+_FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
+
+
+@lru_cache(maxsize=8)
 def command_spans(text: str = SKILL) -> list[str]:
-    """Command snippets: fenced code lines plus inline backtick spans with whitespace."""
-    spans = []
-    outside_lines = []
-    fence_len = 0
-    for raw_line in text.splitlines():
-        line = raw_line.rstrip("\r")
-        if fence_len:
-            close = re.match(r"^ {0,3}(`{3,})[ \t]*$", line)
-            if close and len(close.group(1)) >= fence_len:
-                fence_len = 0
-            elif line.strip():
-                spans.append(line.strip())
-        elif re.match(r"^ {0,3}`{3,}", line):
-            fence_len = len(re.match(r"^ {0,3}(`+)", line).group(1))
-        else:
-            outside_lines.append(line)
-    outside = "\n".join(outside_lines)
-    spans.extend(
-        s for s in re.findall(r"`([^`\n]+)`", outside) if re.search(r"\s", s)
-    )
+    """Command snippets: fenced code lines and inline backtick spans with spaces."""
+    spans: list[str] = []
+    fence = None
+    for line in text.splitlines():
+        if fence is not None:
+            indent = len(line) - len(line.lstrip(" "))
+            close = _FENCE_CLOSE.match(line.lstrip(" ")) if indent <= 3 else None
+            if (
+                close
+                and close.group(1)[0] == fence[0]
+                and len(close.group(1)) >= len(fence)
+            ):
+                fence = None
+                continue
+            stripped = line.strip()
+            if stripped:
+                spans.append(stripped)
+            continue
+        opener = _FENCE_OPEN.match(line)
+        if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
+            fence = opener.group(1)
+            continue
+        spans.extend(
+            s for s in re.findall(r"`([^`\n]+)`", line) if re.search(r"\s", s)
+        )
     return spans
 
 
 def find_secret_material(text: str = SKILL):
-    checks = (
-        re.search(r"AIza[0-9A-Za-z_-]{10,}", text),
-        re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", text),
-        SECRET_ASSIGNMENT.search(text),
-    )
+    checks = [pattern.search(text) for pattern in SECRET_VALUE_PATTERNS]
+    checks.append(SECRET_ASSIGNMENT.search(text))
     return next((m for m in checks if m), None)
 
 
@@ -112,7 +153,25 @@ class FrontmatterTest(unittest.TestCase):
         self.assertIn("name: delegate-skill", frontmatter(text))
 
     def test_frontmatter_rejects_empty_input_cleanly(self):
-        for bad in ("", "---\n", "no frontmatter", "---\nname: x\n"):
+        for bad in ("", "---\n", "---\n---\n", "no frontmatter", "---\nname: x\n"):
+            with self.assertRaises(AssertionError):
+                frontmatter(bad)
+
+    def test_frontmatter_accepts_eof_closer_and_delimiter_whitespace(self):
+        for text in (
+            "---\nname: delegate-skill\n---",
+            "---\r\nname: delegate-skill\r\n---",
+            "--- \nname: delegate-skill\n---\t\nbody",
+            "---\nname: delegate-skill\n---  \r\nbody",
+        ):
+            self.assertIn("name: delegate-skill", frontmatter(text), repr(text))
+
+    def test_frontmatter_accepts_closing_fence_at_eof(self):
+        fm = frontmatter("---\nname: delegate-skill\n---")
+        self.assertIn("name: delegate-skill", fm)
+
+    def test_frontmatter_rejects_bad_closer_text(self):
+        for bad in ("---\nname: x\n--- x\nbody", "---\nname: x\n----\nbody"):
             with self.assertRaises(AssertionError):
                 frontmatter(bad)
 
@@ -120,6 +179,11 @@ class FrontmatterTest(unittest.TestCase):
         huge = "---\nname: delegate-skill\n---\n" + ("x " * 100000)
         self.assertIn("name: delegate-skill", frontmatter(huge))
         self.assertFalse(command_spans(huge))
+
+    def test_frontmatter_rejects_huge_unclosed_input(self):
+        huge = "---\n" + ("x " * 100000)
+        with self.assertRaises(AssertionError):
+            frontmatter(huge)
 
 
 class EdgeCaseTest(unittest.TestCase):
@@ -129,35 +193,39 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertTrue(any("--effort" in s for s in spans))
         self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
 
+    def test_fenced_code_variants_are_scanned(self):
+        for text in (
+            "````sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n````\n",
+            "~~~sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n~~~\n",
+            "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n",
+        ):
+            spans = command_spans(text)
+            self.assertTrue(
+                any("--effort" in s for s in spans),
+                f"missed fenced command in {text!r}",
+            )
+
     def test_empty_input_has_no_commands(self):
         self.assertEqual(command_spans(""), [])
 
-    def test_secret_scanner_catches_prefixed_env_assignments(self):
-        for sample in (
-            "GEMINI_API_KEY=abc123",
-            "MY_TOKEN=xyz",
-            "GITHUB_SECRET: s3cr3t",
-            "password=abc",
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed secret in {sample!r}"
-            )
+    def test_tilde_and_indented_fences_are_scanned(self):
+        self.assertIn(
+            "codex --effort high",
+            command_spans("~~~sh\ncodex --effort high\n~~~\n"),
+        )
+        self.assertIn(
+            "cmd --effort high",
+            command_spans("  ```sh\ncmd --effort high\n  ```\n"),
+        )
 
-    def test_host_path_scanner_catches_tilde_and_home(self):
-        for sample in (
-            "~/secrets/key",
-            "~/.claude/skills",
-            "$HOME/.config/x",
-            "/home/user/x",
-            "C:\\Users\\x",
-        ):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
+    def test_longer_fence_keeps_inner_fences_as_content(self):
+        spans = command_spans("````md\n```sh\ncmd one\n```\ncmd two\n````\n")
+        for expected in ("```sh", "cmd one", "```", "cmd two"):
+            self.assertIn(expected, spans)
 
-    def test_missing_frontmatter_is_rejected(self):
-        with self.assertRaises(AssertionError):
-            frontmatter("# no frontmatter here\n")
+    def test_unclosed_fence_content_is_still_scanned(self):
+        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
+        self.assertIn("codex-slot exec --effort high", spans)
 
     def test_unclosed_fence_is_still_scanned(self):
         spans = command_spans("```sh\ncodex-slot exec --effort high\n")
@@ -178,19 +246,158 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
         self.assertIn("grok -p x", spans)
 
-    def test_frontmatter_accepts_closing_fence_at_eof(self):
-        fm = frontmatter("---\nname: delegate-skill\n---")
-        self.assertIn("name: delegate-skill", fm)
+    def test_unclosed_fence_huge_input_is_linear(self):
+        malformed = "```sh\ncodex-slot exec --effort high\n" * 4000
+        start = time.monotonic()
+        spans = command_spans(malformed)
+        elapsed = time.monotonic() - start
+        self.assertTrue(any("--effort" in s for s in spans))
+        self.assertLess(elapsed, 2.0, f"command_spans took {elapsed:.2f}s")
+
+    def test_secret_scanner_catches_prefixed_env_assignments(self):
+        for sample in (
+            "GEMINI_API_KEY=abc123",
+            "MY_TOKEN=xyz",
+            "GITHUB_SECRET: s3cr3t",
+            "password=abc",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_secret_scanner_catches_compound_and_private_keys(self):
+        for sample in (
+            "AWS_SECRET_ACCESS_KEY=abc123",
+            "export AWS_SECRET_ACCESS_KEY=abc123",
+            "AWS_ACCESS_KEY_ID=abc123",
+            "SECRET_KEY=s3cr3t",
+            "MY_TOKENS=xyz",
+            "DB_PASSWORD_HASH=abc",
+            "PRIVATE_KEY=abc",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_secret_scanner_catches_compound_keys_and_common_tokens(self):
+        for sample in (
+            "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+            "SECRET_KEY=abc123",
+            "DB_PASSWD=hunter2",
+            "OPENAI_API_KEY=sk-proj-abcdefghijklmnop1234",
+            "credential: ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+            "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
+            "DATABASE_URL=postgres://user:pass@example.com/db",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_secret_scanner_catches_spaced_key_names(self):
+        for sample in (
+            "API key: abc123",
+            "API  key: abc123",
+            "Secret\tkey: xyz",
+            "access key = foo",
+            "access  key  id = foo",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
 
     def test_secret_scanner_catches_spaced_api_key(self):
         self.assertIsNotNone(find_secret_material("API key: abc123"))
+
+    def test_secret_scanner_catches_bare_token_formats(self):
+        for sample in (
+            "sk-proj-abcdefghijklmnop1234",
+            "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+            "github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuv",
+            "AKIAIOSFODNN7EXAMPLE",
+            "xoxb-1234567890-abcdefghij",
+            "glpat-abcdefghijklmnopqrstuv",
+            "Bearer abcdefghijklmnopqrstuvwxyz",
+            "postgres://user:pass@example.com/db",
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_secret_scanner_ignores_plain_words(self):
+        for sample in ("tokenizer=bert", "monkey=banana", "secret store: ok"):
+            self.assertIsNone(find_secret_material(sample), repr(sample))
+
+    def test_host_path_scanner_catches_tilde_and_home(self):
+        for sample in (
+            "~/secrets/key",
+            "~/.claude/skills",
+            "$HOME/.config/x",
+            "/home/user/x",
+            "C:\\Users\\x",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_braced_home_and_windows_paths(self):
+        for sample in (
+            "${HOME}/.config/x",
+            "${HOMEPATH}\\x",
+            "D:/work/repo",
+            "D:/secrets",
+            "%USERPROFILE%\\x",
+            "~root/secret",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_home_variants_and_windows_slashes(self):
+        for sample in (
+            "${HOME}/.config/x",
+            "%USERPROFILE%\\secrets",
+            "%appdata%\\token",
+            "C:/Users/x",
+            "/etc/passwd",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_bare_system_dirs(self):
+        for sample in ("ls /root", "cd /home", "cat /etc", "ls /Users"):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_ignores_urls(self):
+        self.assertIsNone(find_host_path("https://chimericlabs.xyz/dispatchbench/"))
+
+    def test_host_path_scanner_ignores_url_paths(self):
+        for sample in (
+            "https://example.com/home/page",
+            "https://example.com/root/page",
+            "https://example.com/etc/page",
+            "https://example.com/Users/page",
+        ):
+            self.assertIsNone(
+                find_host_path(sample), f"false host path in {sample!r}"
+            )
+
+    def test_missing_frontmatter_is_rejected(self):
+        with self.assertRaises(AssertionError):
+            frontmatter("# no frontmatter here\n")
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
         if "Agent tool" not in SKILL:
             self.skipTest("SKILL.md does not reference the Agent tool")
         tools = frontmatter().split("allowed-tools:", 1)[1]
         listed = set(re.findall(r"(?m)^\s+-\s+(\S+)\s*$", tools))
-        self.assertIn("Agent", listed, "SKILL.md routes to the Agent tool but does not allow it")
+        self.assertIn(
+            "Agent", listed, "SKILL.md routes to the Agent tool but does not allow it"
+        )
 
 
 class ContractTest(unittest.TestCase):
@@ -212,7 +419,9 @@ class PublicRepoHygieneTest(unittest.TestCase):
     """AGENTS.md: public repo — no billing, plan prices, balances or host paths."""
 
     def test_no_currency_or_prices(self):
-        self.assertIsNone(re.search(r"US\$|\$\d|€\d|£\d", SKILL), "currency amount found")
+        self.assertIsNone(
+            re.search(r"US\$|\$\d|€\d|£\d", SKILL), "currency amount found"
+        )
         self.assertNotRegex(SKILL, r"(?i)\blist price\b|\bbilling\b")
         self.assertNotRegex(SKILL, r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balance\b")
 
@@ -256,6 +465,100 @@ class CommandSanityTest(unittest.TestCase):
         for span in command_spans():
             for flag in BANNED_COMMAND_FLAGS:
                 self.assertNotIn(flag, span, f"banned flag {flag} in command: {span}")
+
+
+CHILD_ENV = "DELEGATE_SKILL_TEST_CHILD"
+
+
+class ConcurrencyTest(unittest.TestCase):
+    def test_helpers_are_thread_safe_on_mixed_inputs(self):
+        skill = (
+            "---\nname: delegate-skill\n---\n"
+            "```sh\ncmd --effort high\n```\nTOKEN=abc ~/x\n"
+        )
+
+        def work(_):
+            return (
+                frontmatter(skill),
+                tuple(command_spans(skill)),
+                bool(find_secret_material("AWS_SECRET_ACCESS_KEY=abc")),
+                bool(find_host_path("${HOME}/x")),
+            )
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(work, range(64)))
+        expected = results[0]
+        self.assertEqual(set(results), {expected})
+        self.assertIn("cmd --effort high", expected[1])
+        self.assertTrue(expected[2])
+        self.assertTrue(expected[3])
+
+    def test_helpers_are_thread_safe_on_malformed_input(self):
+        malformed = "```sh\ncodex --effort high\n" * 200
+
+        def work(_):
+            return tuple(command_spans(malformed))
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(work, range(32)))
+        self.assertEqual(len(set(results)), 1)
+        self.assertTrue(any("--effort" in span for span in results[0]))
+
+
+class EntryPointTest(unittest.TestCase):
+    def run_suite(self, root: Path):
+        env = os.environ.copy()
+        env[CHILD_ENV] = "1"
+        return subprocess.run(
+            [sys.executable, str(root / "tests" / "test_skill_md.py")],
+            cwd=str(root.parent),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def make_temp_repo(self, directory: Path, skill_text):
+        root = directory / "repo"
+        (root / "tests").mkdir(parents=True)
+        shutil.copy2(
+            ROOT / "tests" / "test_skill_md.py",
+            root / "tests" / "test_skill_md.py",
+        )
+        (root / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
+        if skill_text is not None:
+            (root / "SKILL.md").write_text(skill_text, encoding="utf-8")
+        return root
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_suite_exits_zero_from_unrelated_cwd(self):
+        result = self.run_suite(ROOT)
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertIn("OK", result.stderr + result.stdout)
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_empty_malformed_and_missing_skill_exit_nonzero(self):
+        cases = (
+            ("empty", ""),
+            ("unclosed-frontmatter", "---\nname: delegate-skill\n"),
+            ("missing-file", None),
+        )
+        for label, skill_text in cases:
+            with self.subTest(label):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = self.make_temp_repo(Path(directory), skill_text)
+                    result = self.run_suite(root)
+                    self.assertNotEqual(
+                        result.returncode, 0, f"{label} SKILL.md was accepted"
+                    )
+                    self.assertTrue(result.stderr or result.stdout)
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_concurrent_runs_succeed(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: self.run_suite(ROOT), range(4)))
+        for result in results:
+            self.assertEqual(result.returncode, 0, result.stderr[-1000:])
 
 
 if __name__ == "__main__":
