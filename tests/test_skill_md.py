@@ -36,7 +36,24 @@ AGY_MODEL_IDS = {
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
 SECRET_ASSIGNMENT = re.compile(
-    r"(?i)(?:^|[^A-Za-z0-9])(api[_-]?key|token|password|secret)\s*[:=]\s*\S"
+    r"(?i)(?:^|[^A-Za-z0-9])(?:"
+    r"api[_-]?key|access[_-]?key(?:[_-]?id)?|secret(?:[_-]?key)?|"
+    r"private[_-]?key|client[_-]?secret|token|password|passwd|passphrase|"
+    r"credentials?|auth(?:orization)?"
+    r")\s*[:=]\s*\S"
+)
+SECRET_VALUE_PATTERNS = (
+    re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
+    re.compile(r"://[^\s/:@]+:[^\s/@]+@[^\s]+"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
 )
 HOST_PATH = re.compile(
     r"/home/|/Users/|/root/|~/|~[A-Za-z0-9_-]+/|\$HOME\b|[A-Za-z]:\\"
@@ -70,11 +87,8 @@ def command_spans(text: str = SKILL) -> list[str]:
 
 
 def find_secret_material(text: str = SKILL):
-    checks = (
-        re.search(r"AIza[0-9A-Za-z_-]{10,}", text),
-        re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", text),
-        SECRET_ASSIGNMENT.search(text),
-    )
+    checks = [pattern.search(text) for pattern in SECRET_VALUE_PATTERNS]
+    checks.append(SECRET_ASSIGNMENT.search(text))
     return next((m for m in checks if m), None)
 
 
@@ -132,6 +146,21 @@ class EdgeCaseTest(unittest.TestCase):
             "MY_TOKEN=xyz",
             "GITHUB_SECRET: s3cr3t",
             "password=abc",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_secret_scanner_catches_compound_keys_and_common_tokens(self):
+        for sample in (
+            "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
+            "SECRET_KEY=abc123",
+            "DB_PASSWD=hunter2",
+            "OPENAI_API_KEY=sk-proj-abcdefghijklmnop1234",
+            "credential: ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+            "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
+            "DATABASE_URL=postgres://user:pass@example.com/db",
         ):
             self.assertIsNotNone(
                 find_secret_material(sample), f"missed secret in {sample!r}"
