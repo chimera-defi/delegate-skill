@@ -11,6 +11,7 @@ Run: python3 tests/test_skill_md.py
 
 import re
 import unittest
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +44,7 @@ HOST_PATH = re.compile(
 )
 
 
+@lru_cache(maxsize=8)
 def frontmatter(text: str = SKILL) -> str:
     text = text.lstrip("\ufeff")
     match = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
@@ -51,8 +53,11 @@ def frontmatter(text: str = SKILL) -> str:
     return match.group(1)
 
 
+@lru_cache(maxsize=8)
 def command_spans(text: str = SKILL) -> list[str]:
     """Command snippets: fenced code lines plus inline backtick spans with whitespace."""
+    if "`" not in text:
+        return []
     fenced = re.findall(
         r"(?ms)^```[^\n]*\r?\n(.*?)^```[ \t]*\r?$", text
     )
@@ -62,7 +67,11 @@ def command_spans(text: str = SKILL) -> list[str]:
         for line in block.splitlines()
         if line.strip()
     ]
-    outside = re.sub(r"(?ms)^```[^\n]*\r?\n.*?^```[ \t]*\r?$", "", text)
+    outside = (
+        re.sub(r"(?ms)^```[^\n]*\r?\n.*?^```[ \t]*\r?$", "", text)
+        if fenced
+        else text
+    )
     spans.extend(
         s for s in re.findall(r"`([^`\n]+)`", outside) if re.search(r"\s", s)
     )
