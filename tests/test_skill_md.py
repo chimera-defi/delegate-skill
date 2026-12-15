@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Contract tests for SKILL.md.
+
+SKILL.md is the repo's only shipped artifact, so the tests pin the things
+other repos and the host rely on: the skill frontmatter, the cited routing
+heading, the public-repo hygiene rules in AGENTS.md (no billing, prices,
+balances or host paths), and sanity of the embedded lane commands.
+
+Run: python3 tests/test_skill_md.py
+"""
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SKILL = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+AGENTS = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+
+REQUIRED_HEADING = "Picking the right delegate and model"
+
+# agy model ids the routing table and command examples are allowed to use.
+# Adding a lane means adding its id here on purpose.
+AGY_MODEL_IDS = {
+    "gemini-4-hydrogen-low",
+    "gemini-4-hydrogen-medium",
+    "gemini-4-hydrogen-high",
+    "gemini-4-neon-low",
+    "gemini-4-neon-medium",
+    "claude-sonnet-5-5-medium",
+    "claude-opus-5-5-medium",
+}
+
+# Flags the doc itself bans; they may appear in prose ("never `--effort`")
+# but never inside an actual command snippet.
+BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
+
+
+def frontmatter() -> str:
+    match = re.match(r"\A---\n(.*?)\n---\n", SKILL, re.DOTALL)
+    if not match:
+        raise AssertionError("SKILL.md has no YAML frontmatter block")
+    return match.group(1)
+
+
+def command_spans() -> list[str]:
+    """Backtick spans that look like commands (contain whitespace)."""
+    return [s for s in re.findall(r"`([^`\n]+)`", SKILL) if re.search(r"\s", s)]
+
+
+class FrontmatterTest(unittest.TestCase):
+    def test_name_is_delegate_skill(self):
+        self.assertIn("name: delegate-skill", frontmatter())
+
+    def test_required_fields(self):
+        fm = frontmatter()
+        self.assertRegex(fm, r"(?m)^description:\s*\S")
+        self.assertIn("triggers:", fm)
+        self.assertIn("allowed-tools:", fm)
+
+    def test_triggers_and_tools_are_lists(self):
+        fm = frontmatter()
+        triggers = re.findall(r"(?m)^\s+-\s+\S", fm.split("allowed-tools:")[0])
+        self.assertGreaterEqual(len(triggers), 5, "expected a trigger list")
+        tools = fm.split("allowed-tools:", 1)[1]
+        self.assertIn("- Bash", tools)
+        self.assertIn("- Read", tools)
+
+
+class ContractTest(unittest.TestCase):
+    def test_routing_heading_present_once(self):
+        self.assertEqual(SKILL.count(f"## {REQUIRED_HEADING}"), 1)
+
+    def test_agents_md_still_cites_heading(self):
+        # AGENTS.md tells contributors the heading is a stable citation.
+        self.assertIn(REQUIRED_HEADING, AGENTS)
+
+    def test_backticks_balanced_per_line(self):
+        for i, line in enumerate(SKILL.splitlines(), 1):
+            self.assertEqual(
+                line.count("`") % 2, 0, f"line {i} has unbalanced backticks"
+            )
+
+
+class PublicRepoHygieneTest(unittest.TestCase):
+    """AGENTS.md: public repo — no billing, plan prices, balances or host paths."""
+
+    def test_no_currency_or_prices(self):
+        self.assertIsNone(re.search(r"US\$|\$\d|€\d|£\d", SKILL), "currency amount found")
+        self.assertNotRegex(SKILL, r"(?i)\blist price\b|\bbilling\b")
+
+    def test_no_account_balances(self):
+        self.assertIsNone(
+            re.search(r"(?i)\bbalances?\b", SKILL),
+            "account balance wording found (AGENTS.md bans it)",
+        )
+
+    def test_no_host_specific_paths(self):
+        for pattern in (r"/home/", r"/Users/", r"/root/", r"~/.config/", r"[A-Za-z]:\\"):
+            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
+
+    def test_no_secret_material(self):
+        self.assertIsNone(re.search(r"AIza[0-9A-Za-z_-]{10,}", SKILL))
+        self.assertIsNone(re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", SKILL))
+        self.assertIsNone(re.search(r"(?i)\b(api[_-]?key|token|password)\s*[:=]\s*\S", SKILL))
+
+
+class CommandSanityTest(unittest.TestCase):
+    def test_codex_build_row_uses_codex_slot(self):
+        spans = [s for s in command_spans() if s.startswith("codex-slot exec")]
+        self.assertTrue(spans, "no `codex-slot exec` command documented")
+        for required in (
+            "-m gpt-6.3-astra",
+            "model_reasoning_effort=medium",
+            "service_tier=priority",
+            "</dev/null",
+        ):
+            self.assertTrue(any(required in s for s in spans), f"missing {required}")
+
+    def test_agy_model_ids_are_known(self):
+        for span in command_spans():
+            for model in re.findall(r"--model\s+(\S+)", span):
+                if model.startswith("<"):  # placeholder in a template command
+                    continue
+                self.assertIn(model, AGY_MODEL_IDS, f"unknown agy model id {model}")
+
+    def test_banned_flags_never_in_commands(self):
+        for span in command_spans():
+            for flag in BANNED_COMMAND_FLAGS:
+                self.assertNotIn(flag, span, f"banned flag {flag} in command: {span}")
+
+    def test_lane_entry_points_documented(self):
+        self.assertIn("agy models", SKILL)
+        self.assertIn("/usage", SKILL)
+        self.assertIn("devin-delegate --check", SKILL)
+        self.assertIn("grok -p", SKILL)
+        self.assertIn("--dry-run", SKILL)
+
+    def test_concurrency_cap_documented(self):
+        self.assertRegex(SKILL, r"(?i)max\s+6\s+concurrent")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
