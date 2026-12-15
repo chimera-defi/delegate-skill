@@ -35,6 +35,13 @@ AGY_MODEL_IDS = {
 # but never inside an actual command snippet.
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
+SECRET_ASSIGNMENT = re.compile(
+    r"(?i)(?:^|[^A-Za-z0-9])(api[_-]?key|token|password|secret)\s*[:=]\s*\S"
+)
+HOST_PATH = re.compile(
+    r"/home/|/Users/|/root/|~/|~[A-Za-z0-9_-]+/|\$HOME\b|[A-Za-z]:\\"
+)
+
 
 def frontmatter(text: str = SKILL) -> str:
     text = text.lstrip("\ufeff")
@@ -61,6 +68,18 @@ def command_spans(text: str = SKILL) -> list[str]:
     )
     return spans
 
+
+def find_secret_material(text: str = SKILL):
+    checks = (
+        re.search(r"AIza[0-9A-Za-z_-]{10,}", text),
+        re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", text),
+        SECRET_ASSIGNMENT.search(text),
+    )
+    return next((m for m in checks if m), None)
+
+
+def find_host_path(text: str = SKILL):
+    return HOST_PATH.search(text)
 
 
 class FrontmatterTest(unittest.TestCase):
@@ -107,6 +126,29 @@ class EdgeCaseTest(unittest.TestCase):
     def test_empty_input_has_no_commands(self):
         self.assertEqual(command_spans(""), [])
 
+    def test_secret_scanner_catches_prefixed_env_assignments(self):
+        for sample in (
+            "GEMINI_API_KEY=abc123",
+            "MY_TOKEN=xyz",
+            "GITHUB_SECRET: s3cr3t",
+            "password=abc",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_tilde_and_home(self):
+        for sample in (
+            "~/secrets/key",
+            "~/.claude/skills",
+            "$HOME/.config/x",
+            "/home/user/x",
+            "C:\\Users\\x",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
 
 
 class ContractTest(unittest.TestCase):
@@ -138,13 +180,10 @@ class PublicRepoHygieneTest(unittest.TestCase):
         )
 
     def test_no_host_specific_paths(self):
-        for pattern in (r"/home/", r"/Users/", r"/root/", r"~/.config/", r"[A-Za-z]:\\"):
-            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
+        self.assertIsNone(find_host_path(SKILL), "host-specific path found")
 
     def test_no_secret_material(self):
-        self.assertIsNone(re.search(r"AIza[0-9A-Za-z_-]{10,}", SKILL))
-        self.assertIsNone(re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", SKILL))
-        self.assertIsNone(re.search(r"(?i)\b(api[_-]?key|token|password)\s*[:=]\s*\S", SKILL))
+        self.assertIsNone(find_secret_material(SKILL), "secret material found")
 
 
 class CommandSanityTest(unittest.TestCase):
