@@ -9,9 +9,15 @@ balances or host paths), and sanity of the embedded lane commands.
 Run: python3 tests/test_skill_md.py
 """
 
+import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -373,6 +379,100 @@ class CommandSanityTest(unittest.TestCase):
         self.assertRegex(SKILL, r"colab sessions` and `colab usage` must show none and 0\.00/hr")
         self.assertIn("No purchases", SKILL)
         self.assertRegex(SKILL, r"run `colab usage` before and after each job")
+
+
+CHILD_ENV = "DELEGATE_SKILL_TEST_CHILD"
+
+
+class ConcurrencyTest(unittest.TestCase):
+    def test_helpers_are_thread_safe_on_mixed_inputs(self):
+        skill = (
+            "---\nname: delegate-skill\n---\n"
+            "```sh\ncmd --effort high\n```\nTOKEN=abc ~/x\n"
+        )
+
+        def work(_):
+            return (
+                frontmatter(skill),
+                tuple(command_spans(skill)),
+                bool(find_secret_material("AWS_SECRET_ACCESS_KEY=abc")),
+                bool(find_host_path("${HOME}/x")),
+            )
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(work, range(64)))
+        expected = results[0]
+        self.assertEqual(set(results), {expected})
+        self.assertIn("cmd --effort high", expected[1])
+        self.assertTrue(expected[2])
+        self.assertTrue(expected[3])
+
+    def test_helpers_are_thread_safe_on_malformed_input(self):
+        malformed = "```sh\ncodex --effort high\n" * 200
+
+        def work(_):
+            return tuple(command_spans(malformed))
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(work, range(32)))
+        self.assertEqual(len(set(results)), 1)
+        self.assertTrue(any("--effort" in span for span in results[0]))
+
+
+class EntryPointTest(unittest.TestCase):
+    def run_suite(self, root: Path):
+        env = os.environ.copy()
+        env[CHILD_ENV] = "1"
+        return subprocess.run(
+            [sys.executable, str(root / "tests" / "test_skill_md.py")],
+            cwd=str(root.parent),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def make_temp_repo(self, directory: Path, skill_text):
+        root = directory / "repo"
+        (root / "tests").mkdir(parents=True)
+        shutil.copy2(
+            ROOT / "tests" / "test_skill_md.py",
+            root / "tests" / "test_skill_md.py",
+        )
+        (root / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
+        if skill_text is not None:
+            (root / "SKILL.md").write_text(skill_text, encoding="utf-8")
+        return root
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_suite_exits_zero_from_unrelated_cwd(self):
+        result = self.run_suite(ROOT)
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertIn("OK", result.stderr + result.stdout)
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_empty_malformed_and_missing_skill_exit_nonzero(self):
+        cases = (
+            ("empty", ""),
+            ("unclosed-frontmatter", "---\nname: delegate-skill\n"),
+            ("missing-file", None),
+        )
+        for label, skill_text in cases:
+            with self.subTest(label):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = self.make_temp_repo(Path(directory), skill_text)
+                    result = self.run_suite(root)
+                    self.assertNotEqual(
+                        result.returncode, 0, f"{label} SKILL.md was accepted"
+                    )
+                    self.assertTrue(result.stderr or result.stdout)
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_concurrent_runs_succeed(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: self.run_suite(ROOT), range(4)))
+        for result in results:
+            self.assertEqual(result.returncode, 0, result.stderr[-1000:])
 
 
 if __name__ == "__main__":
