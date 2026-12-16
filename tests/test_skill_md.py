@@ -68,7 +68,7 @@ SECRET_VALUE_PATTERNS = (
     ),
 )
 HOST_PATH = re.compile(
-    r"(?<![A-Za-z0-9./:])/(?:home|Users|root|etc)\b|"
+    r"(?<![A-Za-z0-9.])/(?:home|Users|root|etc)\b|"
     r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_-]+/|"
     r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\}|"
     r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
@@ -76,7 +76,14 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
-URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s<>\"'`\)\]]*")
+URL = re.compile(
+    r"(?i)(?<![A-Za-z0-9_.-])(?!file://)[A-Za-z][A-Za-z0-9+.-]*://"
+    r"[^\s<>\"'`\)\]]*"
+)
+PROTOCOL_RELATIVE_URL = re.compile(
+    r"(?i)(?<![A-Za-z0-9_.:-])//(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
+    r"(?:/[^\s<>\"'`\)\]]*)?"
+)
 
 
 def frontmatter(text: str = SKILL) -> str:
@@ -154,7 +161,8 @@ def find_secret_material(text: str = SKILL):
 
 
 def find_host_path(text: str = SKILL):
-    return HOST_PATH.search(URL.sub(" ", text))
+    text = PROTOCOL_RELATIVE_URL.sub(" ", URL.sub(" ", text))
+    return HOST_PATH.search(text)
 
 
 class FrontmatterTest(unittest.TestCase):
@@ -432,22 +440,38 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com/root/page",
             "https://example.com/etc/page",
             "https://example.com/Users/page",
+            "https://example.com:8080/home/page",
             "https://home.example.com/x",
+            "https://example.com/a?x=~/y",
+            "https://example.com/a?next=/etc/passwd",
             "https://example.com/home?next=/etc/passwd",
-            "./home/project",
-            "../etc/passwd",
+            "//home.example.com/page",
+
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
             )
 
-    def test_host_path_scanner_still_catches_prefixed_host_paths(self):
+    def test_host_path_scanner_ignores_relative_paths(self):
+        for sample in (
+            "./home/project",
+            "../etc/passwd",
+            "backup~2024/file",
+            "foo~bar/",
+        ):
+            self.assertIsNone(
+                find_host_path(sample), f"false host path in {sample!r}"
+            )
+
+    def test_host_path_scanner_still_catches_prefixed_and_file_paths(self):
         for sample in (
             "path=/home/user",
             "(--/root/secret)",
             "dir=~/project",
             "ls ~user/dir",
             "cat /etc/passwd",
+            '"C:/Users/x"',
+            "file:///home/user",
         ):
             self.assertIsNotNone(
                 find_host_path(sample), f"missed host path {sample!r}"
