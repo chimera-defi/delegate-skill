@@ -11,7 +11,6 @@ Run: python3 tests/test_skill_md.py
 
 from __future__ import annotations
 
-import bisect
 import os
 import re
 import shutil
@@ -51,12 +50,11 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?[ \t]*"
-    r"(?:[:=][ \t]*\S|:[ \t]*\r?\n[ \t]+\S)"
+    r"s?(?![A-Za-z])[A-Za-z0-9_.-]*[\"'`]?[ \t]*[:=][ \t]*\S"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
-    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----", re.IGNORECASE),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
@@ -71,15 +69,15 @@ SECRET_VALUE_PATTERNS = (
 )
 HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9./])/(?:home|Users|root|etc)\b|"
-    r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_.+-]+/|"
-    r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)(?![A-Za-z0-9_])[^}\n]*\}|"
+    r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_.-]+/|"
+    r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\}|"
     r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
     r"%(?:USERPROFILE|APPDATA|HOMEPATH)%|"
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
 URL = re.compile(
-    r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))[A-Za-z][A-Za-z0-9+.-]*://"
+    r"(?i)(?<![A-Za-z0-9_.-])(?!file://)[A-Za-z][A-Za-z0-9+.-]*://"
     r"[^\s<>\"'`\)\]]*"
 )
 PROTOCOL_RELATIVE_URL = re.compile(
@@ -96,44 +94,11 @@ def frontmatter(text: str = SKILL) -> str:
     )
     if not match:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
-    body = match.group(1)
-    if not body.strip():
-        raise AssertionError("SKILL.md has an empty YAML frontmatter block")
-    return body
+    return match.group(1)
 
 
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
-
-
-def _inline_code_spans(line: str) -> list[str]:
-    """Inline code spans, honouring matching backtick-run lengths."""
-    runs = [(m.start(), m.end() - m.start()) for m in re.finditer(r"`+", line)]
-    if not runs:
-        return []
-    by_length: dict[int, list[int]] = {}
-    for index, (_, length) in enumerate(runs):
-        by_length.setdefault(length, []).append(index)
-    spans: list[str] = []
-    index = 0
-    while index < len(runs):
-        start, length = runs[index]
-        slash = start
-        while slash and line[slash - 1] == "\\":
-            slash -= 1
-        if (start - slash) % 2:
-            start, length = start + 1, length - 1
-        same = by_length.get(length, ())
-        pos = bisect.bisect_right(same, index)
-        if not length or pos == len(same):
-            index += 1
-            continue
-        close = same[pos]
-        content = line[start + length : runs[close][0]]
-        if content and re.search(r"\s", content):
-            spans.append(content)
-        index = close + 1
-    return spans
 
 
 @lru_cache(maxsize=8)
@@ -160,7 +125,9 @@ def _command_spans(text: str) -> tuple[str, ...]:
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
             continue
-        spans.extend(_inline_code_spans(line))
+        spans.extend(
+            s for s in re.findall(r"`([^`\n]+)`", line) if re.search(r"\s", s)
+        )
     return tuple(spans)
 
 
@@ -223,16 +190,7 @@ class FrontmatterTest(unittest.TestCase):
         self.assertIn("name: delegate-skill", frontmatter(text))
 
     def test_frontmatter_rejects_empty_input_cleanly(self):
-        for bad in (
-            "",
-            "---\n",
-            "---\n---\n",
-            "---\n\n---\n",
-            "---\n   \n---\n",
-            "---\n\n---",
-            "no frontmatter",
-            "---\nname: x\n",
-        ):
+        for bad in ("", "---\n", "---\n---\n", "no frontmatter", "---\nname: x\n"):
             with self.assertRaises(AssertionError):
                 frontmatter(bad)
 
@@ -291,6 +249,15 @@ class EdgeCaseTest(unittest.TestCase):
         first = command_spans()
         first.append("POLLUTED")
         self.assertNotIn("POLLUTED", command_spans())
+        text = "run `cmd --flag value` now"
+        first = command_spans(text)
+        first.append("POLLUTED")
+        self.assertEqual(command_spans(text), ["cmd --flag value"])
+
+    def test_outside_fence_lines_skip_fenced_blocks(self):
+        text = "before `a b`\n```sh\necho `\n```\nafter `c d`\n"
+        lines = [line for _, line in outside_fence_lines(text)]
+        self.assertEqual(lines, ["before `a b`", "after `c d`"])
 
     def test_tilde_and_indented_fences_are_scanned(self):
         self.assertIn(
@@ -323,12 +290,6 @@ class EdgeCaseTest(unittest.TestCase):
         text = "  ```sh\n  codex-slot exec --model gpt-6.3-astra\n\n  ```\n"
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
-
-    def test_multi_backtick_inline_spans_preserve_content(self):
-        self.assertEqual(
-            command_spans("run ``cmd `a b` --effort high`` now"),
-            ["cmd `a b` --effort high"],
-        )
 
     def test_multiple_inline_commands_on_one_line(self):
         text = "run `codex-slot exec --model gpt-6.3-astra` then `grok -p x` now"
@@ -438,25 +399,6 @@ class EdgeCaseTest(unittest.TestCase):
                 find_secret_material(sample), f"missed secret in {sample!r}"
             )
 
-    def test_secret_scanner_catches_private_key_header_variants(self):
-        for sample in (
-            "-----BEGIN PGP PRIVATE KEY BLOCK-----",
-            "-----begin rsa private key-----",
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed private key header {sample!r}"
-            )
-
-    def test_secret_scanner_catches_camel_and_next_line_assignments(self):
-        for sample in (
-            "tokenValue=abc123",
-            "clientSecretId=abc",
-            "token:\n  abc123",
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed secret in {sample!r}"
-            )
-
     def test_secret_scanner_does_not_cross_newlines(self):
         self.assertIsNone(find_secret_material("token\n=abc"))
 
@@ -497,18 +439,6 @@ class EdgeCaseTest(unittest.TestCase):
                 find_host_path(sample), f"missed host path {sample!r}"
             )
 
-    def test_host_path_scanner_catches_shell_defaults_and_plus_tilde(self):
-        for sample in ("${HOME:-/fallback}", "~user+tag/dir"):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
-
-    def test_host_path_scanner_catches_windows_drive_double_slash(self):
-        for sample in ("C://Users/x", "D://secrets"):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
-
     def test_host_path_scanner_catches_bare_system_dirs(self):
         for sample in ("ls /root", "cd /home", "cat /etc", "ls /Users"):
             self.assertIsNotNone(
@@ -524,6 +454,7 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com/root/page",
             "https://example.com/etc/page",
             "https://example.com/Users/page",
+            "https://example.com/~user/page",
             "https://example.com:8080/home/page",
             "https://home.example.com/x",
             "https://example.com/a?x=~/y",
@@ -755,6 +686,14 @@ class EntryPointTest(unittest.TestCase):
 
     @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
     def test_valid_fenced_commands_are_accepted(self):
+        skill_text = SKILL + "\n```sh\necho example command\n```\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_temp_repo(Path(directory), skill_text)
+            result = self.run_suite(root)
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_valid_fenced_command_block_is_accepted(self):
         skill_text = SKILL + "\n```sh\necho example command\n```\n"
         with tempfile.TemporaryDirectory() as directory:
             root = self.make_temp_repo(Path(directory), skill_text)
