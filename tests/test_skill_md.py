@@ -101,6 +101,25 @@ _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
 
 
+def _fence_opener(line: str):
+    opener = _FENCE_OPEN.match(line)
+    if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
+        return opener.group(1)
+    return None
+
+
+def _closes_fence(line: str, fence: str) -> bool:
+    indent = len(line) - len(line.lstrip(" "))
+    if indent > 3:
+        return False
+    close = _FENCE_CLOSE.match(line.lstrip(" "))
+    return bool(
+        close
+        and close.group(1)[0] == fence[0]
+        and len(close.group(1)) >= len(fence)
+    )
+
+
 @lru_cache(maxsize=8)
 def _command_spans(text: str) -> tuple[str, ...]:
     """Command snippets: fenced code lines and inline backtick spans with spaces."""
@@ -108,22 +127,16 @@ def _command_spans(text: str) -> tuple[str, ...]:
     fence = None
     for line in text.splitlines():
         if fence is not None:
-            indent = len(line) - len(line.lstrip(" "))
-            close = _FENCE_CLOSE.match(line.lstrip(" ")) if indent <= 3 else None
-            if (
-                close
-                and close.group(1)[0] == fence[0]
-                and len(close.group(1)) >= len(fence)
-            ):
+            if _closes_fence(line, fence):
                 fence = None
                 continue
             stripped = line.strip()
             if stripped:
                 spans.append(stripped)
             continue
-        opener = _FENCE_OPEN.match(line)
-        if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
-            fence = opener.group(1)
+        opener = _fence_opener(line)
+        if opener:
+            fence = opener
             continue
         spans.extend(
             s for s in re.findall(r"`([^`\n]+)`", line) if re.search(r"\s", s)
@@ -135,22 +148,16 @@ def command_spans(text: str = SKILL) -> list[str]:
     return list(_command_spans(text))
 
 
-def outside_fence_lines(text: str):
+def outside_fence_lines(text: str = SKILL):
     fence = None
     for lineno, line in enumerate(text.splitlines(), 1):
         if fence is not None:
-            indent = len(line) - len(line.lstrip(" "))
-            close = _FENCE_CLOSE.match(line.lstrip(" ")) if indent <= 3 else None
-            if (
-                close
-                and close.group(1)[0] == fence[0]
-                and len(close.group(1)) >= len(fence)
-            ):
+            if _closes_fence(line, fence):
                 fence = None
             continue
-        opener = _FENCE_OPEN.match(line)
-        if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
-            fence = opener.group(1)
+        opener = _fence_opener(line)
+        if opener:
+            fence = opener
             continue
         yield lineno, line
 
@@ -680,6 +687,14 @@ class EntryPointTest(unittest.TestCase):
 
     @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
     def test_valid_fenced_commands_are_accepted(self):
+        skill_text = SKILL + "\n```sh\necho example command\n```\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_temp_repo(Path(directory), skill_text)
+            result = self.run_suite(root)
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_valid_fenced_command_block_is_accepted(self):
         skill_text = SKILL + "\n```sh\necho example command\n```\n"
         with tempfile.TemporaryDirectory() as directory:
             root = self.make_temp_repo(Path(directory), skill_text)
