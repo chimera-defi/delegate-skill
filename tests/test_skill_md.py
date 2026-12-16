@@ -379,6 +379,10 @@ class EdgeCaseTest(unittest.TestCase):
         first = command_spans()
         first.append("POLLUTED")
         self.assertNotIn("POLLUTED", command_spans())
+        text = "run `cmd --flag value` now"
+        first = command_spans(text)
+        first.append("POLLUTED")
+        self.assertEqual(command_spans(text), ["cmd --flag value"])
 
     def test_tilde_and_indented_fences_are_scanned(self):
         self.assertIn(
