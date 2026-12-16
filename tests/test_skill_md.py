@@ -68,7 +68,7 @@ SECRET_VALUE_PATTERNS = (
     ),
 )
 HOST_PATH = re.compile(
-    r"(?<![A-Za-z0-9./:])/(?:home|Users|root|etc)\b|"
+    r"(?<![A-Za-z0-9./])/(?:home|Users|root|etc)\b|"
     r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_-]+/|"
     r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\}|"
     r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
@@ -76,7 +76,15 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
-URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s<>\"'`\)\]]*")
+URL = re.compile(
+    r"(?i)(?<![A-Za-z0-9_.-])(?!file://)[A-Za-z][A-Za-z0-9+.-]*://"
+    r"[^\s<>\"'`\)\]]*"
+)
+PROTOCOL_RELATIVE_URL = re.compile(
+    r"(?i)(?<![A-Za-z0-9_.:-])//(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
+    r"(?::\d+)?(?:/[^\s<>\"'`\)\]]*)?"
+)
+FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*")
 
 
 def frontmatter(text: str = SKILL) -> str:
@@ -154,7 +162,8 @@ def find_secret_material(text: str = SKILL):
 
 
 def find_host_path(text: str = SKILL):
-    return HOST_PATH.search(URL.sub(" ", text))
+    text = PROTOCOL_RELATIVE_URL.sub(" ", URL.sub(" ", text))
+    return HOST_PATH.search(FILE_URL_AUTHORITY.sub(" ", text))
 
 
 class FrontmatterTest(unittest.TestCase):
@@ -453,6 +462,27 @@ class EdgeCaseTest(unittest.TestCase):
         ):
             self.assertIsNotNone(
                 find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_file_urls_and_colon_paths(self):
+        for sample in (
+            "file:///home/user",
+            "file://localhost/etc/passwd",
+            "FILE:///HOME/user",
+            "path:/home/user",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_ignores_protocol_relative_urls(self):
+        for sample in (
+            "//home.example.com/page",
+            "//example.com/a?next=/home",
+            "//example.com:8080/a?x=~/y",
+        ):
+            self.assertIsNone(
+                find_host_path(sample), f"false host path in {sample!r}"
             )
 
     def test_missing_frontmatter_is_rejected(self):
