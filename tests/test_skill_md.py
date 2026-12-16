@@ -9,6 +9,8 @@ balances or host paths), and sanity of the embedded lane commands.
 Run: python3 tests/test_skill_md.py
 """
 
+from __future__ import annotations
+
 import os
 import re
 import shutil
