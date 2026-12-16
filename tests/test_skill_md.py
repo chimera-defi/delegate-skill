@@ -46,11 +46,11 @@ AGY_MODEL_IDS = {
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
 SECRET_ASSIGNMENT = re.compile(
-    r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*"
+    r"(?i)(?<![A-Za-z0-9_.-])[\"']?[A-Za-z0-9_.-]*"
     r"(?:api[ \t_-]*key|private[ \t_-]*key|access[ \t_-]*key(?:[ \t_-]*id)?|"
     r"secret(?:[ \t_-]*key)?|client[ \t_-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?![A-Za-z])[A-Za-z0-9_-]*\s*[:=]\s*\S"
+    r"s?(?![A-Za-z])[A-Za-z0-9_.-]*[\"']?[ \t]*[:=][ \t]*\S"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -364,9 +364,21 @@ class EdgeCaseTest(unittest.TestCase):
             "monkey=banana",
             "secret store: ok",
             "oauth=true",
+            "token\n=abc",
         ):
             self.assertIsNone(find_secret_material(sample), repr(sample))
         self.assertIsNotNone(find_secret_material("oauth_token=abc123"))
+
+    def test_secret_scanner_catches_quoted_and_dotted_keys(self):
+        for sample in (
+            '{"api_key": "abc123"}',
+            "'password': 'hunter2'",
+            "aws.secret.access.key=abc123",
+            "token.value=abc",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
 
     def test_host_path_scanner_catches_tilde_and_home(self):
         for sample in (
