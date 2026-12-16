@@ -127,6 +127,26 @@ def command_spans(text: str = SKILL) -> list[str]:
     return list(_command_spans(text))
 
 
+def outside_fence_lines(text: str):
+    fence = None
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if fence is not None:
+            indent = len(line) - len(line.lstrip(" "))
+            close = _FENCE_CLOSE.match(line.lstrip(" ")) if indent <= 3 else None
+            if (
+                close
+                and close.group(1)[0] == fence[0]
+                and len(close.group(1)) >= len(fence)
+            ):
+                fence = None
+            continue
+        opener = _FENCE_OPEN.match(line)
+        if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
+            fence = opener.group(1)
+            continue
+        yield lineno, line
+
+
 def find_secret_material(text: str = SKILL):
     checks = [pattern.search(text) for pattern in SECRET_VALUE_PATTERNS]
     checks.append(SECRET_ASSIGNMENT.search(text))
@@ -444,7 +464,7 @@ class ContractTest(unittest.TestCase):
         self.assertIn(REQUIRED_HEADING, AGENTS)
 
     def test_backticks_balanced_per_line(self):
-        for i, line in enumerate(SKILL.splitlines(), 1):
+        for i, line in outside_fence_lines(SKILL):
             self.assertEqual(
                 line.count("`") % 2, 0, f"line {i} has unbalanced backticks"
             )
@@ -587,6 +607,14 @@ class EntryPointTest(unittest.TestCase):
                         result.returncode, 0, f"{label} SKILL.md was accepted"
                     )
                     self.assertTrue(result.stderr or result.stdout)
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_valid_fenced_commands_are_accepted(self):
+        skill_text = SKILL + "\n```sh\necho example command\n```\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_temp_repo(Path(directory), skill_text)
+            result = self.run_suite(root)
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
 
     @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
     def test_concurrent_runs_succeed(self):
