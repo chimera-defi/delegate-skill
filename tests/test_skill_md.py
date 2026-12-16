@@ -9,6 +9,8 @@ balances or host paths), and sanity of the embedded lane commands.
 Run: python3 tests/test_skill_md.py
 """
 
+from __future__ import annotations
+
 import os
 import re
 import shutil
@@ -47,7 +49,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*"
     r"(?:api[ \t_-]*key|private[ \t_-]*key|access[ \t_-]*key(?:[ \t_-]*id)?|"
     r"secret(?:[ \t_-]*key)?|client[ \t_-]*secret|token|password|passwd|"
-    r"passphrase|credentials?|auth(?:orization)?)"
+    r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
     r"s?(?![A-Za-z])[A-Za-z0-9_-]*\s*[:=]\s*\S"
 )
 SECRET_VALUE_PATTERNS = (
@@ -66,13 +68,15 @@ SECRET_VALUE_PATTERNS = (
     ),
 )
 HOST_PATH = re.compile(
-    r"(?<![A-Za-z0-9])/(?:home|Users|root|etc)\b|~/|~[A-Za-z0-9_-]+/|"
+    r"(?<![A-Za-z0-9./:])/(?:home|Users|root|etc)\b|"
+    r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_-]+/|"
     r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\}|"
     r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
     r"%(?:USERPROFILE|APPDATA|HOMEPATH)%|"
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
+URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s<>\"'`\)\]]*")
 
 
 def frontmatter(text: str = SKILL) -> str:
@@ -90,7 +94,7 @@ _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
 
 
 @lru_cache(maxsize=8)
-def command_spans(text: str = SKILL) -> list[str]:
+def _command_spans(text: str) -> tuple[str, ...]:
     """Command snippets: fenced code lines and inline backtick spans with spaces."""
     spans: list[str] = []
     fence = None
@@ -116,7 +120,31 @@ def command_spans(text: str = SKILL) -> list[str]:
         spans.extend(
             s for s in re.findall(r"`([^`\n]+)`", line) if re.search(r"\s", s)
         )
-    return spans
+    return tuple(spans)
+
+
+def command_spans(text: str = SKILL) -> list[str]:
+    return list(_command_spans(text))
+
+
+def outside_fence_lines(text: str):
+    fence = None
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if fence is not None:
+            indent = len(line) - len(line.lstrip(" "))
+            close = _FENCE_CLOSE.match(line.lstrip(" ")) if indent <= 3 else None
+            if (
+                close
+                and close.group(1)[0] == fence[0]
+                and len(close.group(1)) >= len(fence)
+            ):
+                fence = None
+            continue
+        opener = _FENCE_OPEN.match(line)
+        if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
+            fence = opener.group(1)
+            continue
+        yield lineno, line
 
 
 def find_secret_material(text: str = SKILL):
@@ -126,7 +154,7 @@ def find_secret_material(text: str = SKILL):
 
 
 def find_host_path(text: str = SKILL):
-    return HOST_PATH.search(text)
+    return HOST_PATH.search(URL.sub(" ", text))
 
 
 class FrontmatterTest(unittest.TestCase):
@@ -207,6 +235,11 @@ class EdgeCaseTest(unittest.TestCase):
 
     def test_empty_input_has_no_commands(self):
         self.assertEqual(command_spans(""), [])
+
+    def test_returned_spans_do_not_pollute_cache(self):
+        first = command_spans()
+        first.append("POLLUTED")
+        self.assertNotIn("POLLUTED", command_spans())
 
     def test_tilde_and_indented_fences_are_scanned(self):
         self.assertIn(
@@ -326,8 +359,14 @@ class EdgeCaseTest(unittest.TestCase):
             )
 
     def test_secret_scanner_ignores_plain_words(self):
-        for sample in ("tokenizer=bert", "monkey=banana", "secret store: ok"):
+        for sample in (
+            "tokenizer=bert",
+            "monkey=banana",
+            "secret store: ok",
+            "oauth=true",
+        ):
             self.assertIsNone(find_secret_material(sample), repr(sample))
+        self.assertIsNotNone(find_secret_material("oauth_token=abc123"))
 
     def test_host_path_scanner_catches_tilde_and_home(self):
         for sample in (
@@ -381,9 +420,25 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com/root/page",
             "https://example.com/etc/page",
             "https://example.com/Users/page",
+            "https://home.example.com/x",
+            "https://example.com/home?next=/etc/passwd",
+            "./home/project",
+            "../etc/passwd",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
+            )
+
+    def test_host_path_scanner_still_catches_prefixed_host_paths(self):
+        for sample in (
+            "path=/home/user",
+            "(--/root/secret)",
+            "dir=~/project",
+            "ls ~user/dir",
+            "cat /etc/passwd",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
             )
 
     def test_missing_frontmatter_is_rejected(self):
@@ -409,7 +464,7 @@ class ContractTest(unittest.TestCase):
         self.assertIn(REQUIRED_HEADING, AGENTS)
 
     def test_backticks_balanced_per_line(self):
-        for i, line in enumerate(SKILL.splitlines(), 1):
+        for i, line in outside_fence_lines(SKILL):
             self.assertEqual(
                 line.count("`") % 2, 0, f"line {i} has unbalanced backticks"
             )
@@ -552,6 +607,14 @@ class EntryPointTest(unittest.TestCase):
                         result.returncode, 0, f"{label} SKILL.md was accepted"
                     )
                     self.assertTrue(result.stderr or result.stdout)
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_valid_fenced_commands_are_accepted(self):
+        skill_text = SKILL + "\n```sh\necho example command\n```\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_temp_repo(Path(directory), skill_text)
+            result = self.run_suite(root)
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
 
     @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
     def test_concurrent_runs_succeed(self):
