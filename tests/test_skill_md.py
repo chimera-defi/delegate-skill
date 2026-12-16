@@ -499,6 +499,10 @@ class FrontmatterTest(unittest.TestCase):
         ):
             self.assertIn("name: delegate-skill", frontmatter(text), repr(text))
 
+    def test_frontmatter_accepts_closing_fence_at_eof(self):
+        fm = frontmatter("---\nname: delegate-skill\n---")
+        self.assertIn("name: delegate-skill", fm)
+
     def test_frontmatter_rejects_bad_closer_text(self):
         for bad in ("---\nname: x\n--- x\nbody", "---\nname: x\n----\nbody"):
             with self.assertRaises(AssertionError):
