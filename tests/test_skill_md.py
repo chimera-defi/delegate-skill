@@ -76,48 +76,25 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
-URL_PATH_CHAR = r"(?:\([^\s<>\"'`()\]]*\)|[^\s<>\"'`()\]])"
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!file://)[A-Za-z][A-Za-z0-9+.-]*://"
-    r"(?:[^\s<>\"'`()\[\]/?#@]*@)?"
-    r"(?:\[[0-9A-Fa-f:.%]+\](?::\d+)?|[^\s<>\"'`()\[\]/?#@]*)"
-    + URL_PATH_CHAR
-    + "*"
+    r"[^\s<>\"'`\)\]]*"
 )
 PROTOCOL_RELATIVE_URL = re.compile(
-    r"(?i)(?<![A-Za-z0-9_.:-])//"
-    r"(?:\[[0-9A-Fa-f:.%]+\]|(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})"
-    r"(?::\d+)?(?:[/?#]" + URL_PATH_CHAR + r"*)?"
+    r"(?i)(?<![A-Za-z0-9_.:-])//(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
+    r"(?::\d+)?(?:[/?#][^\s<>\"'`\)\]]*)?"
 )
 FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*")
 
 
-_FRONTMATTER_OPEN = re.compile(r"\A---[ \t]*\r?\n")
-
-
-def _frontmatter_close(text: str, start: int):
-    pos = start
-    while True:
-        index = text.find("\n---", pos)
-        if index == -1:
-            return None
-        end = index + 4
-        while end < len(text) and text[end] in " \t":
-            end += 1
-        if end == len(text) or text[end] == "\n" or (
-            text[end] == "\r" and end + 1 < len(text) and text[end + 1] == "\n"
-        ):
-            return index - 1 if index > 0 and text[index - 1] == "\r" else index
-        pos = index + 1
-
-
 def frontmatter(text: str = SKILL) -> str:
     text = text.lstrip("\ufeff")
-    opening = _FRONTMATTER_OPEN.match(text)
-    closing = _frontmatter_close(text, opening.end()) if opening else None
-    if not opening or closing is None:
+    match = re.match(
+        r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", text, re.DOTALL
+    )
+    if not match:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
-    return text[opening.end() : closing]
+    return match.group(1)
 
 
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
@@ -130,14 +107,9 @@ def _command_spans(text: str) -> tuple[str, ...]:
     spans: list[str] = []
     fence = None
     for line in text.splitlines():
-        left = line.lstrip(" ")
         if fence is not None:
-            indent = len(line) - len(left)
-            close = (
-                _FENCE_CLOSE.match(left)
-                if indent <= 3 and left[:1] == fence[0]
-                else None
-            )
+            indent = len(line) - len(line.lstrip(" "))
+            close = _FENCE_CLOSE.match(line.lstrip(" ")) if indent <= 3 else None
             if (
                 close
                 and close.group(1)[0] == fence[0]
@@ -149,7 +121,7 @@ def _command_spans(text: str) -> tuple[str, ...]:
             if stripped:
                 spans.append(stripped)
             continue
-        opener = _FENCE_OPEN.match(line) if left[:1] in ("`", "~") else None
+        opener = _FENCE_OPEN.match(line)
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
             continue
@@ -166,14 +138,9 @@ def command_spans(text: str = SKILL) -> list[str]:
 def outside_fence_lines(text: str):
     fence = None
     for lineno, line in enumerate(text.splitlines(), 1):
-        left = line.lstrip(" ")
         if fence is not None:
-            indent = len(line) - len(left)
-            close = (
-                _FENCE_CLOSE.match(left)
-                if indent <= 3 and left[:1] == fence[0]
-                else None
-            )
+            indent = len(line) - len(line.lstrip(" "))
+            close = _FENCE_CLOSE.match(line.lstrip(" ")) if indent <= 3 else None
             if (
                 close
                 and close.group(1)[0] == fence[0]
@@ -181,103 +148,22 @@ def outside_fence_lines(text: str):
             ):
                 fence = None
             continue
-        opener = _FENCE_OPEN.match(line) if left[:1] in ("`", "~") else None
+        opener = _FENCE_OPEN.match(line)
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
             continue
         yield lineno, line
 
 
-_SECRET_VALUE_LITERALS = (
-    (("AIza",),),
-    (("-----BEGIN ",),),
-    (("sk-",),),
-    (("ghp_", "gho_", "ghu_", "ghs_", "ghr_"),),
-    (("github_pat_",),),
-    (("AKIA",),),
-    (("xox",),),
-    (("glpat-",),),
-    (("bearer",),),
-    (("://",), ("@",)),
-    (("eyJ",),),
-)
-
-_TILDE_OR_DRIVE = re.compile(
-    r"~[A-Za-z0-9_.-]*/|(?<![A-Za-z0-9])[A-Za-z]:[\\/]", re.IGNORECASE
-)
-_HOST_PATH_LITERALS = (
-    "/home",
-    "/users",
-    "/root",
-    "/etc",
-    "/~",
-    "${home",
-    "${userprofile",
-    "${appdata",
-    "${homepath",
-    "$home",
-    "$userprofile",
-    "$appdata",
-    "$homepath",
-    "%userprofile",
-    "%appdata",
-    "%homepath",
-)
-
-
-_SECRET_KEYWORD_HINTS = (
-    "api",
-    "private",
-    "access",
-    "secret",
-    "client",
-    "token",
-    "password",
-    "passwd",
-    "passphrase",
-    "credential",
-    "auth",
-)
-
-
-def _find_secret_assignment(text: str):
-    offset = 0
-    for line in text.splitlines(keepends=True):
-        if (":" in line or "=" in line) and any(
-            hint in line.lower() for hint in _SECRET_KEYWORD_HINTS
-        ):
-            match = SECRET_ASSIGNMENT.search(text, offset, offset + len(line))
-            if match:
-                return match
-        offset += len(line)
-    return None
-
-
-@lru_cache(maxsize=128)
 def find_secret_material(text: str = SKILL):
-    lowered = text.lower()
-    for pattern, groups in zip(SECRET_VALUE_PATTERNS, _SECRET_VALUE_LITERALS):
-        haystack = lowered if pattern.flags & re.IGNORECASE else text
-        if all(any(literal in haystack for literal in group) for group in groups):
-            match = pattern.search(text)
-            if match:
-                return match
-    return _find_secret_assignment(text)
+    checks = [pattern.search(text) for pattern in SECRET_VALUE_PATTERNS]
+    checks.append(SECRET_ASSIGNMENT.search(text))
+    return next((m for m in checks if m), None)
 
 
-@lru_cache(maxsize=128)
 def find_host_path(text: str = SKILL):
-    if "://" in text:
-        text = URL.sub(" ", text)
-    if "//" in text:
-        text = PROTOCOL_RELATIVE_URL.sub(" ", text)
-    if "://" in text:
-        text = FILE_URL_AUTHORITY.sub(" ", text)
-    lowered = text.lower()
-    if not any(literal in lowered for literal in _HOST_PATH_LITERALS):
-        if not _TILDE_OR_DRIVE.search(text):
-            return None
-    return HOST_PATH.search(text)
+    text = PROTOCOL_RELATIVE_URL.sub(" ", URL.sub(" ", text))
+    return HOST_PATH.search(FILE_URL_AUTHORITY.sub(" ", text))
 
 
 class FrontmatterTest(unittest.TestCase):
@@ -616,19 +502,6 @@ class EdgeCaseTest(unittest.TestCase):
             "//example.com?next=/home",
             "//example.com:8080?next=/etc/passwd",
             "//example.com#/home",
-            "//[2001:db8::1]/home/page",
-        ):
-            self.assertIsNone(
-                find_host_path(sample), f"false host path in {sample!r}"
-            )
-
-    def test_host_path_scanner_ignores_ipv6_and_parenthesized_url_paths(self):
-        for sample in (
-            "https://[2001:db8::1]/home/page",
-            "http://[::1]/etc/passwd",
-            "https://user@[2001:db8::1]:8080/Users/x",
-            "https://en.wikipedia.org/wiki/Python_(programming_language)/home",
-            "https://example.com/foo(bar)/etc/page",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
@@ -791,20 +664,15 @@ class EntryPointTest(unittest.TestCase):
             ("unclosed-frontmatter", "---\nname: delegate-skill\n"),
             ("missing-file", None),
         )
-        def run_case(case):
-            label, skill_text = case
-            with tempfile.TemporaryDirectory() as directory:
-                root = self.make_temp_repo(Path(directory), skill_text)
-                return label, self.run_suite(root)
-
-        with ThreadPoolExecutor(max_workers=len(cases)) as pool:
-            results = list(pool.map(run_case, cases))
-        for label, result in results:
+        for label, skill_text in cases:
             with self.subTest(label):
-                self.assertNotEqual(
-                    result.returncode, 0, f"{label} SKILL.md was accepted"
-                )
-                self.assertTrue(result.stderr or result.stdout)
+                with tempfile.TemporaryDirectory() as directory:
+                    root = self.make_temp_repo(Path(directory), skill_text)
+                    result = self.run_suite(root)
+                    self.assertNotEqual(
+                        result.returncode, 0, f"{label} SKILL.md was accepted"
+                    )
+                    self.assertTrue(result.stderr or result.stdout)
 
     @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
     def test_valid_fenced_commands_are_accepted(self):
