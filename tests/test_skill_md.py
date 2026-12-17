@@ -77,7 +77,8 @@ HOST_PATH = re.compile(
     re.IGNORECASE,
 )
 URL = re.compile(
-    r"(?i)(?<![A-Za-z0-9_.-])(?!file://)[A-Za-z][A-Za-z0-9+.-]*://"
+    r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
+    r"[A-Za-z][A-Za-z0-9+.-]*://"
     r"[^\s<>\"'`\)\]]*"
 )
 PROTOCOL_RELATIVE_URL = re.compile(
@@ -470,6 +471,7 @@ class EdgeCaseTest(unittest.TestCase):
             "${HOMEPATH}\\x",
             "D:/work/repo",
             "D:/secrets",
+            "C://Users/x",
             "%USERPROFILE%\\x",
             "~root/secret",
         ):
@@ -509,6 +511,7 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com/a?x=~/y",
             "https://example.com/a?next=/etc/passwd",
             "https://example.com/home?next=/etc/passwd",
+            "https://example.com/path?drive=C:/Users",
             "//home.example.com/page",
 
         ):
