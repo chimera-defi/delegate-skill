@@ -105,6 +105,41 @@ _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
 
 
+def _inline_code_spans(line: str) -> list[str]:
+    spans: list[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        start = line.find("`", i)
+        if start < 0:
+            break
+        run_end = start
+        while run_end < n and line[run_end] == "`":
+            run_end += 1
+        run = run_end - start
+        search = run_end
+        close = -1
+        while True:
+            cand = line.find("`" * run, search)
+            if cand < 0:
+                break
+            cand_end = cand + run
+            if (cand == 0 or line[cand - 1] != "`") and (
+                cand_end >= n or line[cand_end] != "`"
+            ):
+                close = cand
+                break
+            search = cand + 1
+        if close < 0:
+            i = run_end
+            continue
+        content = line[run_end:close]
+        if content and re.search(r"\s", content):
+            spans.append(content)
+        i = close + run
+    return spans
+
+
 @lru_cache(maxsize=8)
 def _command_spans(text: str) -> tuple[str, ...]:
     """Command snippets: fenced code lines and inline backtick spans with spaces."""
@@ -129,9 +164,7 @@ def _command_spans(text: str) -> tuple[str, ...]:
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
             continue
-        spans.extend(
-            s for s in re.findall(r"`([^`\n]+)`", line) if re.search(r"\s", s)
-        )
+        spans.extend(_inline_code_spans(line))
     return tuple(spans)
 
 
@@ -300,6 +333,11 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
         self.assertIn("grok -p x", spans)
+
+    def test_multi_backtick_inline_code_keeps_inner_backticks(self):
+        text = "run ``echo `date` && codex --effort high`` now"
+        spans = command_spans(text)
+        self.assertIn("echo `date` && codex --effort high", spans)
 
     def test_unclosed_fence_huge_input_is_linear(self):
         malformed = "```sh\ncodex-slot exec --effort high\n" * 4000
