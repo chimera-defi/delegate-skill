@@ -82,7 +82,7 @@ URL = re.compile(
 )
 PROTOCOL_RELATIVE_URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.:-])//(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
-    r"(?::\d+)?(?:/[^\s<>\"'`\)\]]*)?"
+    r"(?::\d+)?(?:[/?#][^\s<>\"'`\)\]]*)?"
 )
 FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*")
 
@@ -497,6 +497,9 @@ class EdgeCaseTest(unittest.TestCase):
             "//home.example.com/page",
             "//example.com/a?next=/home",
             "//example.com:8080/a?x=~/y",
+            "//example.com?next=/home",
+            "//example.com:8080?next=/etc/passwd",
+            "//example.com#/home",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
