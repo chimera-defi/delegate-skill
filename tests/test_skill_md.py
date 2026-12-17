@@ -129,6 +129,32 @@ _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
 
 
+def _inline_code_spans(line: str) -> list[str]:
+    """Inline code spans, honouring matching backtick-run lengths."""
+    runs = [(m.start(), m.end() - m.start()) for m in re.finditer(r"`+", line)]
+    if not runs:
+        return []
+    next_same: list[int | None] = [None] * len(runs)
+    last_by_length: dict[int, int] = {}
+    for index in range(len(runs) - 1, -1, -1):
+        length = runs[index][1]
+        next_same[index] = last_by_length.get(length)
+        last_by_length[length] = index
+    spans: list[str] = []
+    index = 0
+    while index < len(runs):
+        close = next_same[index]
+        if close is None:
+            index += 1
+            continue
+        start, length = runs[index]
+        content = line[start + length : runs[close][0]]
+        if content and re.search(r"\s", content):
+            spans.append(content)
+        index = close + 1
+    return spans
+
+
 @lru_cache(maxsize=8)
 def _command_spans(text: str) -> tuple[str, ...]:
     """Command snippets: fenced code lines and inline backtick spans with spaces."""
@@ -158,9 +184,7 @@ def _command_spans(text: str) -> tuple[str, ...]:
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
             continue
-        spans.extend(
-            s for s in re.findall(r"`([^`\n]+)`", line) if re.search(r"\s", s)
-        )
+        spans.extend(_inline_code_spans(line))
     return tuple(spans)
 
 
@@ -406,6 +430,16 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
         self.assertIn("grok -p x", spans)
+
+    def test_multi_backtick_inline_code_keeps_inner_backticks(self):
+        text = "run ``echo `date` && codex --effort high`` now"
+        spans = command_spans(text)
+        self.assertIn("echo `date` && codex --effort high", spans)
+        hidden = "``echo `date && codex --effort high``"
+        self.assertTrue(
+            any("--effort" in s for s in command_spans(hidden)),
+            "multi-backtick span hid a banned flag from the scanner",
+        )
 
     def test_unclosed_fence_huge_input_is_linear(self):
         malformed = "```sh\ncodex-slot exec --effort high\n" * 4000
