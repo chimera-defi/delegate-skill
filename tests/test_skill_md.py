@@ -46,11 +46,11 @@ AGY_MODEL_IDS = {
 BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 
 SECRET_ASSIGNMENT = re.compile(
-    r"(?i)(?<![A-Za-z0-9_.-])[\"']?[A-Za-z0-9_.-]*"
+    r"(?i)(?<![A-Za-z0-9_.-])[\"'`]?[A-Za-z0-9_.-]*"
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?![A-Za-z])[A-Za-z0-9_.-]*[\"']?[ \t]*[:=][ \t]*\S"
+    r"s?(?![A-Za-z])[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*[:=][ \t]*\S"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -397,6 +397,10 @@ class EdgeCaseTest(unittest.TestCase):
             "'password': 'hunter2'",
             "aws.secret.access.key=abc123",
             "token.value=abc",
+            "`api_key`: abc123",
+            "os.environ['API_KEY']='abc'",
+            'os.environ["API_KEY"]="abc"',
+            "[API_KEY] = abc123",
         ):
             self.assertIsNotNone(
                 find_secret_material(sample), f"missed secret in {sample!r}"
