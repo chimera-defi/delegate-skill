@@ -70,7 +70,7 @@ SECRET_VALUE_PATTERNS = (
 HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9./])/(?:home|Users|root|etc)\b|"
     r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_-]+/|"
-    r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\}|"
+    r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)(?![A-Za-z0-9_])[^}\n]*\}|"
     r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
     r"%(?:USERPROFILE|APPDATA|HOMEPATH)%|"
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
@@ -420,6 +420,9 @@ class EdgeCaseTest(unittest.TestCase):
     def test_host_path_scanner_catches_braced_home_and_windows_paths(self):
         for sample in (
             "${HOME}/.config/x",
+            "${HOME:-/tmp}/x",
+            "${HOME%/*}/x",
+            "${HOME##*/}/x",
             "${HOMEPATH}\\x",
             "D:/work/repo",
             "D:/secrets",
@@ -475,6 +478,7 @@ class EdgeCaseTest(unittest.TestCase):
             "../etc/passwd",
             "backup~2024/file",
             "foo~bar/",
+            "${HOME_DIR}/x",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
