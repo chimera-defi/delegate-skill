@@ -76,13 +76,18 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
+URL_PATH_CHAR = r"(?:\([^\s<>\"'`()\]]*\)|[^\s<>\"'`()\]])"
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!file://)[A-Za-z][A-Za-z0-9+.-]*://"
-    r"[^\s<>\"'`\)\]]*"
+    r"(?:[^\s<>\"'`()\[\]/?#@]*@)?"
+    r"(?:\[[0-9A-Fa-f:.%]+\](?::\d+)?|[^\s<>\"'`()\[\]/?#@]*)"
+    + URL_PATH_CHAR
+    + "*"
 )
 PROTOCOL_RELATIVE_URL = re.compile(
-    r"(?i)(?<![A-Za-z0-9_.:-])//(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}"
-    r"(?::\d+)?(?:[/?#][^\s<>\"'`\)\]]*)?"
+    r"(?i)(?<![A-Za-z0-9_.:-])//"
+    r"(?:\[[0-9A-Fa-f:.%]+\]|(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})"
+    r"(?::\d+)?(?:[/?#]" + URL_PATH_CHAR + r"*)?"
 )
 FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*")
 
@@ -502,6 +507,19 @@ class EdgeCaseTest(unittest.TestCase):
             "//example.com?next=/home",
             "//example.com:8080?next=/etc/passwd",
             "//example.com#/home",
+            "//[2001:db8::1]/home/page",
+        ):
+            self.assertIsNone(
+                find_host_path(sample), f"false host path in {sample!r}"
+            )
+
+    def test_host_path_scanner_ignores_ipv6_and_parenthesized_url_paths(self):
+        for sample in (
+            "https://[2001:db8::1]/home/page",
+            "http://[::1]/etc/passwd",
+            "https://user@[2001:db8::1]:8080/Users/x",
+            "https://en.wikipedia.org/wiki/Python_(programming_language)/home",
+            "https://example.com/foo(bar)/etc/page",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
