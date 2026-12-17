@@ -11,6 +11,7 @@ Run: python3 tests/test_skill_md.py
 
 from __future__ import annotations
 
+import bisect
 import os
 import re
 import shutil
@@ -107,37 +108,34 @@ _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
 
 
 def _inline_code_spans(line: str) -> list[str]:
-    spans: list[str] = []
+    runs: list[tuple[int, int, int]] = []
     i = 0
     n = len(line)
     while i < n:
-        start = line.find("`", i)
-        if start < 0:
-            break
-        run_end = start
-        while run_end < n and line[run_end] == "`":
-            run_end += 1
-        run = run_end - start
-        search = run_end
-        close = -1
-        while True:
-            cand = line.find("`" * run, search)
-            if cand < 0:
-                break
-            cand_end = cand + run
-            if (cand == 0 or line[cand - 1] != "`") and (
-                cand_end >= n or line[cand_end] != "`"
-            ):
-                close = cand
-                break
-            search = cand + 1
-        if close < 0:
-            i = run_end
+        if line[i] == "`":
+            start = i
+            while i < n and line[i] == "`":
+                i += 1
+            runs.append((start, i, i - start))
+        else:
+            i += 1
+    by_length: dict[int, list[int]] = {}
+    for idx, (_, _, length) in enumerate(runs):
+        by_length.setdefault(length, []).append(idx)
+    spans: list[str] = []
+    idx = 0
+    while idx < len(runs):
+        _, run_end, length = runs[idx]
+        positions = by_length[length]
+        pos = bisect.bisect_right(positions, idx)
+        if pos >= len(positions):
+            idx += 1
             continue
-        content = line[run_end:close]
+        close_idx = positions[pos]
+        content = line[run_end : runs[close_idx][0]]
         if content and re.search(r"\s", content):
             spans.append(content)
-        i = close + run
+        idx = close_idx + 1
     return spans
 
 
@@ -346,6 +344,14 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans(malformed)
         elapsed = time.monotonic() - start
         self.assertTrue(any("--effort" in s for s in spans))
+        self.assertLess(elapsed, 2.0, f"command_spans took {elapsed:.2f}s")
+
+    def test_unmatched_varying_backtick_runs_are_linear(self):
+        malformed = "".join("`" * i + "x" for i in range(1, 1001))
+        start = time.monotonic()
+        spans = command_spans(malformed)
+        elapsed = time.monotonic() - start
+        self.assertFalse(spans)
         self.assertLess(elapsed, 2.0, f"command_spans took {elapsed:.2f}s")
 
     def test_secret_scanner_catches_prefixed_env_assignments(self):
