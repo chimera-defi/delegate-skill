@@ -69,7 +69,7 @@ SECRET_VALUE_PATTERNS = (
 )
 HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9./])/(?:home|Users|root|etc)\b|"
-    r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_-]+/|"
+    r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_.+-]+/|"
     r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)(?![A-Za-z0-9_])[^}\n]*\}|"
     r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
     r"%(?:USERPROFILE|APPDATA|HOMEPATH)%|"
@@ -490,6 +490,8 @@ class EdgeCaseTest(unittest.TestCase):
             "(--/root/secret)",
             "dir=~/project",
             "ls ~user/dir",
+            "ls ~john.doe/project",
+            "ls ~.user/project",
             "cat /etc/passwd",
             '"C:/Users/x"',
             "file:///home/user",
