@@ -358,14 +358,9 @@ class FrontmatterTest(unittest.TestCase):
 
 
 class EdgeCaseTest(unittest.TestCase):
-    def test_fenced_code_commands_are_scanned(self):
-        text = "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n"
-        spans = command_spans(text)
-        self.assertTrue(any("--effort" in s for s in spans))
-        self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
-
     def test_fenced_code_variants_are_scanned(self):
         for text in (
+            "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n",
             "````sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n````\n",
             "~~~sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n~~~\n",
             "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n",
@@ -375,6 +370,7 @@ class EdgeCaseTest(unittest.TestCase):
                 any("--effort" in s for s in spans),
                 f"missed fenced command in {text!r}",
             )
+            self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
 
     def test_empty_input_has_no_commands(self):
         self.assertEqual(command_spans(""), [])
@@ -398,10 +394,6 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans("````md\n```sh\ncmd one\n```\ncmd two\n````\n")
         for expected in ("```sh", "cmd one", "```", "cmd two"):
             self.assertIn(expected, spans)
-
-    def test_unclosed_fence_is_still_scanned(self):
-        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
-        self.assertTrue(any("--effort" in s for s in spans))
 
     def test_longer_fence_is_not_closed_by_shorter_run(self):
         text = "````sh\na b\n```\nc d\n````\nafter `x y`"
