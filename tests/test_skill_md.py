@@ -54,7 +54,7 @@ SECRET_ASSIGNMENT = re.compile(
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"),
     re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
@@ -375,6 +375,8 @@ class EdgeCaseTest(unittest.TestCase):
             "Bearer abcdefghijklmnopqrstuvwxyz",
             "postgres://user:pass@example.com/db",
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop",
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+            "-----BEGIN EC PRIVATE KEY-----",
         ):
             self.assertIsNotNone(
                 find_secret_material(sample), f"missed secret in {sample!r}"
