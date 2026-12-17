@@ -155,44 +155,8 @@ def _inline_code_spans(line: str) -> list[str]:
     return spans
 
 
-@lru_cache(maxsize=8)
-def _command_spans(text: str) -> tuple[str, ...]:
-    """Command snippets: fenced code lines and inline backtick spans with spaces."""
-    spans: list[str] = []
-    fence = None
-    for line in text.splitlines():
-        left = line.lstrip(" ")
-        if fence is not None:
-            indent = len(line) - len(left)
-            close = (
-                _FENCE_CLOSE.match(left)
-                if indent <= 3 and left[:1] == fence[0]
-                else None
-            )
-            if (
-                close
-                and close.group(1)[0] == fence[0]
-                and len(close.group(1)) >= len(fence)
-            ):
-                fence = None
-                continue
-            stripped = line.strip()
-            if stripped:
-                spans.append(stripped)
-            continue
-        opener = _FENCE_OPEN.match(line) if left[:1] in ("`", "~") else None
-        if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
-            fence = opener.group(1)
-            continue
-        spans.extend(_inline_code_spans(line))
-    return tuple(spans)
-
-
-def command_spans(text: str = SKILL) -> list[str]:
-    return list(_command_spans(text))
-
-
-def outside_fence_lines(text: str):
+def _fenced_lines(text: str):
+    """Yield (lineno, line, in_fence) for lines that are not fence delimiters."""
     fence = None
     for lineno, line in enumerate(text.splitlines(), 1):
         left = line.lstrip(" ")
@@ -209,12 +173,38 @@ def outside_fence_lines(text: str):
                 and len(close.group(1)) >= len(fence)
             ):
                 fence = None
+                continue
+            yield lineno, line, True
             continue
         opener = _FENCE_OPEN.match(line) if left[:1] in ("`", "~") else None
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
             continue
-        yield lineno, line
+        yield lineno, line, False
+
+
+@lru_cache(maxsize=8)
+def _command_spans(text: str) -> tuple[str, ...]:
+    """Command snippets: fenced code lines and inline backtick spans with spaces."""
+    spans: list[str] = []
+    for _, line, in_fence in _fenced_lines(text):
+        if in_fence:
+            stripped = line.strip()
+            if stripped:
+                spans.append(stripped)
+        else:
+            spans.extend(_inline_code_spans(line))
+    return tuple(spans)
+
+
+def command_spans(text: str = SKILL) -> list[str]:
+    return list(_command_spans(text))
+
+
+def outside_fence_lines(text: str):
+    for lineno, line, in_fence in _fenced_lines(text):
+        if not in_fence:
+            yield lineno, line
 
 
 _SECRET_VALUE_LITERALS = (
