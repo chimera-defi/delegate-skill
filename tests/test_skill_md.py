@@ -71,9 +71,10 @@ SECRET_VALUE_PATTERNS = (
     ),
 )
 HOST_PATH = re.compile(
-    r"(?<![A-Za-z0-9./])/(?:home|Users|root|etc)\b|"
-    r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_.-]+/|"
-    r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\}|"
+    r"(?<![A-Za-z0-9./])/+?(?:home|Users|root|etc)\b|"
+    r"(?<![A-Za-z0-9./])~/|"
+    r"(?<![A-Za-z0-9./])~[A-Za-z_.+-][A-Za-z0-9_.+-]*(?![A-Za-z0-9_.+~-])|"
+    r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)(?![A-Za-z0-9_])[^}\n]*\}|"
     r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
     r"%(?:USERPROFILE|APPDATA|HOMEPATH)%|"
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
@@ -81,7 +82,8 @@ HOST_PATH = re.compile(
 )
 URL_PATH_CHAR = r"(?:\([^\s<>\"'`()\]]*\)|[^\s<>\"'`()\]])"
 URL = re.compile(
-    r"(?i)(?<![A-Za-z0-9_.-])(?!file://)[A-Za-z][A-Za-z0-9+.-]*://"
+    r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
+    r"[A-Za-z][A-Za-z0-9+.-]*://"
     r"(?:[^\s<>\"'`()\[\]/?#@]*@)?"
     r"(?:\[[0-9A-Fa-f:.%]+\](?::\d+)?|[^\s<>\"'`()\[\]/?#@]*)"
     + URL_PATH_CHAR
@@ -536,11 +538,18 @@ class EdgeCaseTest(unittest.TestCase):
     def test_host_path_scanner_catches_braced_home_and_windows_paths(self):
         for sample in (
             "${HOME}/.config/x",
+            "${HOME:-/tmp}/x",
+            "${HOME%/*}/x",
             "${HOMEPATH}\\x",
             "D:/work/repo",
             "D:/secrets",
+            "C://Users/x",
             "%USERPROFILE%\\x",
             "~root/secret",
+            "ls ~root",
+            "cat ~alice",
+            "ls ~john.doe",
+            "//home/user",
         ):
             self.assertIsNotNone(
                 find_host_path(sample), f"missed host path {sample!r}"
@@ -591,6 +600,7 @@ class EdgeCaseTest(unittest.TestCase):
             "../etc/passwd",
             "backup~2024/file",
             "foo~bar/",
+            "${HOME_DIR}/x",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
