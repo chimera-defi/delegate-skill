@@ -50,7 +50,8 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?![A-Za-z])[A-Za-z0-9_.-]*[\"'`]?[ \t]*[:=][ \t]*\S"
+    r"s?(?![A-Za-z])[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
+    r"(?:[:=][ \t]*\S|:[ \t]*\r?\n[ \t]+\S)"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -506,6 +507,12 @@ class EdgeCaseTest(unittest.TestCase):
             "aws.secret.access.key=abc123",
             "token.value=abc",
             "`api_key`: abc123",
+            "os.environ['API_KEY']='abc'",
+            'os.environ["API_KEY"] = "abc"',
+            "[API_KEY] = abc123",
+            "API_KEY:\n  abc123",
+            "password :\r\n\t hunter2",
+            '"api_key":\n    "abc123"',
         ):
             self.assertIsNotNone(
                 find_secret_material(sample), f"missed secret in {sample!r}"
