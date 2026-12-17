@@ -56,7 +56,7 @@ SECRET_ASSIGNMENT = re.compile(
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
-    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"),
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----", re.IGNORECASE),
     re.compile(
         r"\b(?:sk|rk)[-_](?:(?:proj|live|test)[-_])?[A-Za-z0-9_-]{16,}"
     ),
@@ -79,9 +79,11 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9./])/+?(?:home|Users|root|etc)\b|"
     r"(?<![A-Za-z0-9./])~/|"
     r"(?<![A-Za-z0-9./])~[A-Za-z_.+-][A-Za-z0-9_.+-]*(?![A-Za-z0-9_.+~-])|"
-    r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)(?![A-Za-z0-9_])[^}\n]*\}|"
-    r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
-    r"%(?:USERPROFILE|APPDATA|HOMEPATH)%|"
+    r"(?<![A-Za-z0-9./])~(?:$|(?=[\s\"'`\)\],;:]))|"
+    r"(?<![A-Za-z0-9_])\\\\[A-Za-z0-9_.$?-]+\\|"
+    r"\$\{(?:HOME|USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)(?![A-Za-z0-9_])[^}\n]*\}|"
+    r"\$(?:HOME|USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)\b|"
+    r"%(?:USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)%|"
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
@@ -103,11 +105,11 @@ URL = re.compile(
 PROTOCOL_RELATIVE_URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.:-])//"
     + URL_USERINFO
-    + r"(?:\[[0-9A-Fa-f:.%]+\]|(?:\d{1,3}\.){3}\d{1,3}|"
-    r"(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})"
+    + r"(?:\[[0-9A-Fa-f:.%]+\]|(?:\d{1,3}\.){3}\d{1,3}|localhost|"
+    r"(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\.?)"
     r"(?::\d+)?(?:[/?#]" + URL_PATH_CHAR + r"*)?"
 )
-FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*")
+FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*/+")
 
 
 _FRONTMATTER_OPEN = re.compile(r"\A---[ \t]*\r?\n")
@@ -234,7 +236,7 @@ def outside_fence_lines(text: str):
 
 _SECRET_VALUE_LITERALS = (
     (("AIza",),),
-    (("-----BEGIN ",),),
+    (("-----begin ",),),
     (("sk-", "sk_", "rk-", "rk_"),),
     (("ghp_", "gho_", "ghu_", "ghs_", "ghr_"),),
     (("github_pat_",),),
@@ -261,15 +263,22 @@ _HOST_PATH_LITERALS = (
     "/~",
     "${home",
     "${userprofile",
+    "${localappdata",
     "${appdata",
     "${homepath",
+    "${homedrive",
     "$home",
     "$userprofile",
+    "$localappdata",
     "$appdata",
     "$homepath",
+    "$homedrive",
     "%userprofile",
+    "%localappdata",
     "%appdata",
     "%homepath",
+    "%homedrive",
+    "\\\\",
 )
 
 
@@ -325,7 +334,7 @@ def find_host_path(text: str = SKILL):
     if "//" in text:
         text = PROTOCOL_RELATIVE_URL.sub(" ", text)
     if "://" in text:
-        text = FILE_URL_AUTHORITY.sub(" ", text)
+        text = FILE_URL_AUTHORITY.sub("/", text)
     lowered = text.lower()
     if not any(literal in lowered for literal in _HOST_PATH_LITERALS):
         if not _TILDE_OR_DRIVE.search(text):
@@ -496,6 +505,12 @@ class EdgeCaseTest(unittest.TestCase):
         )
         self.assertEqual(command_spans(r"\```a b``"), ["a b"])
 
+    def test_longer_inline_backtick_run_keeps_inner_backticks(self):
+        text = "run ``a ` --effort high`` then `grok -p x` now"
+        spans = command_spans(text)
+        self.assertIn("a ` --effort high", spans)
+        self.assertIn("grok -p x", spans)
+
     def test_unclosed_fence_huge_input_is_linear(self):
         malformed = "```sh\ncodex-slot exec --effort high\n" * 4000
         start = time.monotonic()
@@ -552,6 +567,7 @@ class EdgeCaseTest(unittest.TestCase):
             "Bearer abcdefghijklmnopqrstuvwxyz",
             "postgres://user:pass@example.com/db",
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop",
+            "-----begin rsa private key-----",
             "-----BEGIN PGP PRIVATE KEY BLOCK-----",
             "-----BEGIN SSH2 ENCRYPTED PRIVATE KEY-----",
             "sk_live_abcdefghijklmnop1234",
@@ -620,10 +636,14 @@ class EdgeCaseTest(unittest.TestCase):
             "D:/secrets",
             "C://Users/x",
             "%USERPROFILE%\\x",
+            "%HOMEDRIVE%\\x",
             "ls ~root",
             "cat ~alice",
             "ls ~john.doe",
+            "ls ~",
             "//home/user",
+            "\\\\server\\share\\file",
+            "\\\\?\\UNC\\server\\share",
             "%USERPROFILE%\\secrets",
             "%appdata%\\token",
             "C:/Users/x",
@@ -632,7 +652,9 @@ class EdgeCaseTest(unittest.TestCase):
         )
 
     def test_host_path_scanner_catches_bare_system_dirs(self):
-        self.assertHostPathCaught("ls /root", "cd /home", "cat /etc", "ls /Users")
+        self.assertHostPathCaught(
+            "ls /root", "cd /home", "cat /etc", "ls /Users", "cat //etc/passwd"
+        )
 
     def test_host_path_scanner_ignores_url_paths(self):
         self.assertHostPathIgnored(
@@ -671,7 +693,9 @@ class EdgeCaseTest(unittest.TestCase):
     def test_host_path_scanner_catches_file_urls_and_colon_paths(self):
         self.assertHostPathCaught(
             "file:///home/user",
+            "file:////home/user",
             "file://localhost/etc/passwd",
+            "file://localhost//etc/passwd",
             "FILE:///HOME/user",
             "path:/home/user",
         )
@@ -691,6 +715,11 @@ class EdgeCaseTest(unittest.TestCase):
             "//[::1]/etc/passwd",
             "//[::1]:8080/a?x=~/y",
             "//[::1]?next=/etc/passwd",
+            "//localhost?next=/home",
+            "//127.0.0.1:8080?next=/etc/passwd",
+            "//[::1]?next=/home",
+            "//user:pass@example.com/a?next=/home",
+            "//example.com./a?next=/home",
         )
 
     def test_host_path_scanner_ignores_ipv6_and_parenthesized_url_paths(self):
