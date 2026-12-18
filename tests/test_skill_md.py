@@ -535,6 +535,8 @@ class EdgeCaseTest(unittest.TestCase):
         for sample in (
             "~/secrets/key",
             "~/.claude/skills",
+            "~/.ssh/id_ed25519",
+            "/etc/",
             "$HOME/.config/x",
             "/home/user/x",
             "C:\\Users\\x",
@@ -699,10 +701,6 @@ class PublicRepoHygieneTest(unittest.TestCase):
 
     def test_no_secret_material(self):
         self.assertIsNone(find_secret_material(SKILL), "secret material found")
-
-    def test_no_other_host_paths(self):
-        for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
-            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
 
 
 class CommandSanityTest(unittest.TestCase):
