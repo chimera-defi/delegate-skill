@@ -51,7 +51,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?:(?![A-Za-z])|(?-i:(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
+    r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
     r"(?:[:=][ \t]*\S|:[ \t]*\r?\n[ \t]+\S)"
 )
 SECRET_VALUE_PATTERNS = (
@@ -80,7 +80,7 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9./])~/|"
     r"(?<![A-Za-z0-9./])~[A-Za-z_.+-][A-Za-z0-9_.+-]*(?![A-Za-z0-9_.+~-])|"
     r"(?<![A-Za-z0-9./])~(?:$|(?=[\s\"'`\)\],;:]))|"
-    r"(?<![A-Za-z0-9_])\\\\[A-Za-z0-9_.$?-]+\\|"
+    r"(?<![^\s\"'`(=])\\\\[A-Za-z0-9_.$?-]+\\|"
     r"\$\{(?:HOME|USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)(?![A-Za-z0-9_])[^}\n]*\}|"
     r"\$(?:HOME|USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)\b|"
     r"%(?:USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)%|"
@@ -592,6 +592,9 @@ class EdgeCaseTest(unittest.TestCase):
     def test_secret_scanner_ignores_plain_words(self):
         for sample in (
             "tokenizer=bert",
+            "TOKENIZERS_PARALLELISM=false",
+            "AUTHOR=jo",
+            "PASSWORDLESS=1",
             "monkey=banana",
             "secret store: ok",
             "oauth=true",
@@ -658,6 +661,7 @@ class EdgeCaseTest(unittest.TestCase):
 
     def test_host_path_scanner_ignores_url_paths(self):
         self.assertHostPathIgnored(
+            "sed 's/\\\\n\\\\t/x/'",
             "https://chimericlabs.xyz/dispatchbench/",
             "https://example.com/home/page",
             "https://example.com/root/page",
