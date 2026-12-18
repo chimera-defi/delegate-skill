@@ -220,10 +220,10 @@ def outside_fence_lines(text: str):
 _SECRET_VALUE_LITERALS = (
     (("AIza",),),
     (("-----BEGIN ",),),
-    (("sk-",),),
+    (("sk-", "sk_", "rk-", "rk_"),),
     (("ghp_", "gho_", "ghu_", "ghs_", "ghr_"),),
     (("github_pat_",),),
-    (("AKIA",),),
+    (("AKIA", "ASIA"),),
     (("xox",),),
     (("glpat-",),),
     (("bearer",),),
@@ -232,7 +232,7 @@ _SECRET_VALUE_LITERALS = (
 )
 
 _TILDE_OR_DRIVE = re.compile(
-    r"~[A-Za-z0-9_.-]*/|(?<![A-Za-z0-9])[A-Za-z]:[\\/]", re.IGNORECASE
+    r"~|(?<![A-Za-z0-9])[A-Za-z]:[\\/]", re.IGNORECASE
 )
 _HOST_PATH_LITERALS = (
     "/home",
@@ -270,12 +270,17 @@ _SECRET_KEYWORD_HINTS = (
 
 
 def _find_secret_assignment(text: str):
+    lines = text.splitlines(keepends=True)
     offset = 0
-    for line in text.splitlines(keepends=True):
+    for index, line in enumerate(lines):
         if (":" in line or "=" in line) and any(
             hint in line.lower() for hint in _SECRET_KEYWORD_HINTS
         ):
-            match = SECRET_ASSIGNMENT.search(text, offset, offset + len(line))
+            end = offset + len(line)
+            # A YAML-style "key:" may carry its value on the next line.
+            if line.rstrip().endswith(":") and index + 1 < len(lines):
+                end += len(lines[index + 1])
+            match = SECRET_ASSIGNMENT.search(text, offset, end)
             if match:
                 return match
         offset += len(line)
