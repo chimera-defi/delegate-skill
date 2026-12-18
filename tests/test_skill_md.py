@@ -50,7 +50,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?![A-Za-z])[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
+    r"s?(?:(?![A-Za-z])|(?-i:(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
     r"(?:[:=][ \t]*\S|:[ \t]*\r?\n[ \t]+\S)"
 )
 SECRET_VALUE_PATTERNS = (
@@ -168,6 +168,7 @@ def _inline_code_spans(line: str) -> list[str]:
 
 def _fenced_lines(text: str):
     """Yield (lineno, line, in_fence) for lines that are not fence delimiters."""
+    text = text.lstrip("\ufeff")
     fence = None
     for lineno, line in enumerate(text.splitlines(), 1):
         left = line.lstrip(" ")
@@ -400,6 +401,11 @@ class EdgeCaseTest(unittest.TestCase):
     def test_empty_input_has_no_commands(self):
         self.assertEqual(command_spans(""), [])
 
+    def test_bom_before_fenced_code_is_handled(self):
+        text = "\ufeff```sh\ncodex --effort high\n```\nbody `x y`\n"
+        self.assertIn("codex --effort high", command_spans(text))
+        self.assertEqual(list(outside_fence_lines(text)), [(4, "body `x y`")])
+
     def test_returned_spans_do_not_pollute_cache(self):
         first = command_spans()
         first.append("POLLUTED")
@@ -528,6 +534,17 @@ class EdgeCaseTest(unittest.TestCase):
             "hf_abcdefghijklmnopqrstuvwx",
             "npm_abcdefghijklmnopqrstuvwx",
             "GOCSPX-abcdefghijklmnop1234",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+    def test_secret_scanner_catches_camelcase_compound_keys(self):
+        for sample in (
+            "passwordHash=abc123",
+            "tokenId=abc123",
+            "secretValue=abc123",
+            "apiKeyHash=abc123",
         ):
             self.assertIsNotNone(
                 find_secret_material(sample), f"missed secret in {sample!r}"
@@ -672,6 +689,9 @@ class EdgeCaseTest(unittest.TestCase):
             "//user:pass@example.com?x=/home",
             "//user@example.com/home/page",
             "//10.0.0.1/etc/passwd",
+            "//[::1]/etc/passwd",
+            "//[::1]:8080/a?x=~/y",
+            "//[::1]?next=/etc/passwd",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
