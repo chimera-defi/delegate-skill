@@ -11,6 +11,7 @@ Run: python3 tests/test_skill_md.py
 
 from __future__ import annotations
 
+import bisect
 import os
 import re
 import shutil
@@ -141,24 +142,32 @@ _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
 
 
 def _inline_code_spans(line: str) -> list[str]:
-    """Inline code spans, honouring matching backtick-run lengths."""
+    """Inline code spans, honouring matching backtick-run lengths.
+
+    A backslash escapes the first backtick of an opening run (CommonMark);
+    inside a span backslashes are literal, so closing runs are never escaped.
+    """
     runs = [(m.start(), m.end() - m.start()) for m in re.finditer(r"`+", line)]
     if not runs:
         return []
-    next_same: list[int | None] = [None] * len(runs)
-    last_by_length: dict[int, int] = {}
-    for index in range(len(runs) - 1, -1, -1):
-        length = runs[index][1]
-        next_same[index] = last_by_length.get(length)
-        last_by_length[length] = index
+    by_length: dict[int, list[int]] = {}
+    for index, (_, length) in enumerate(runs):
+        by_length.setdefault(length, []).append(index)
     spans: list[str] = []
     index = 0
     while index < len(runs):
-        close = next_same[index]
-        if close is None:
+        start, length = runs[index]
+        slash = start
+        while slash and line[slash - 1] == "\\":
+            slash -= 1
+        if (start - slash) % 2:
+            start, length = start + 1, length - 1
+        same = by_length.get(length, ())
+        pos = bisect.bisect_right(same, index)
+        if not length or pos == len(same):
             index += 1
             continue
-        start, length = runs[index]
+        close = same[pos]
         content = line[start + length : runs[close][0]]
         if content and re.search(r"\s", content):
             spans.append(content)
@@ -455,6 +464,17 @@ class EdgeCaseTest(unittest.TestCase):
             "multi-backtick span hid a banned flag from the scanner",
         )
 
+    def test_multi_backtick_and_escaped_inline_spans(self):
+        text = "Use ``run `--effort` high`` and `cmd --effort high` now"
+        spans = command_spans(text)
+        self.assertIn("run `--effort` high", spans)
+        self.assertIn("cmd --effort high", spans)
+        self.assertEqual(command_spans(r"not code: \`codex --effort high\`"), [])
+        self.assertEqual(
+            command_spans(r"\\`codex --effort high`"), ["codex --effort high"]
+        )
+        self.assertEqual(command_spans(r"\```a b``"), ["a b"])
+
     def test_unclosed_fence_huge_input_is_linear(self):
         malformed = "```sh\ncodex-slot exec --effort high\n" * 4000
         start = time.monotonic()
@@ -705,10 +725,15 @@ class EdgeCaseTest(unittest.TestCase):
             "https://en.wikipedia.org/wiki/Python_(programming_language)/home",
             "https://example.com/foo(bar)/etc/page",
             "https://example.com/a[b]/home/x",
+            "https://example.com/foo[0]/etc",
+            "http://[2001:db8::1]/root/page",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
             )
+
+    def test_host_path_after_parenthesized_url_is_still_caught(self):
+        self.assertIsNotNone(find_host_path("(https://example.com)/home/user"))
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
         if "Agent tool" not in SKILL:
