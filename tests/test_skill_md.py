@@ -63,7 +63,11 @@ SECRET_VALUE_PATTERNS = (
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\bwhsec_[A-Za-z0-9]{16,}"),
+    re.compile(r"\bxapp-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\bgl(?:pat|dt|rt|cbt)-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\b(?:hf|npm)_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{16,}"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
     re.compile(r"://[^\s/:@]+:[^\s/@]+@[^\s]+"),
     re.compile(
@@ -80,7 +84,9 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
-URL_PATH_CHAR = r"(?:\([^\s<>\"'`()\]]*\)|[^\s<>\"'`()\]])"
+URL_PATH_CHAR = (
+    r"(?:\([^\s<>\"'`()\]]*\)|\[[^\s<>\"'`()\[\]]*\]|[^\s<>\"'`()\]])"
+)
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
     r"[A-Za-z][A-Za-z0-9+.-]*://"
@@ -91,7 +97,9 @@ URL = re.compile(
 )
 PROTOCOL_RELATIVE_URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.:-])//"
-    r"(?:\[[0-9A-Fa-f:.%]+\]|(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})"
+    r"(?:[^\s<>\"'`()\[\]/?#@]*@)?"
+    r"(?:\[[0-9A-Fa-f:.%]+\]|(?:\d{1,3}\.){3}\d{1,3}|"
+    r"(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})"
     r"(?::\d+)?(?:[/?#]" + URL_PATH_CHAR + r"*)?"
 )
 FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*")
@@ -122,7 +130,10 @@ def frontmatter(text: str = SKILL) -> str:
     closing = _frontmatter_close(text, opening.end()) if opening else None
     if not opening or closing is None:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
-    return text[opening.end() : closing]
+    body = text[opening.end() : closing]
+    if not body.strip():
+        raise AssertionError("SKILL.md has an empty YAML frontmatter block")
+    return body
 
 
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
@@ -215,7 +226,11 @@ _SECRET_VALUE_LITERALS = (
     (("github_pat_",),),
     (("AKIA", "ASIA"),),
     (("xox",),),
-    (("glpat-",),),
+    (("whsec_",),),
+    (("xapp-",),),
+    (("glpat-", "gldt-", "glrt-", "glcbt-"),),
+    (("hf_", "npm_"),),
+    (("GOCSPX-",),),
     (("bearer",),),
     (("://",), ("@",)),
     (("eyJ",),),
@@ -328,7 +343,17 @@ class FrontmatterTest(unittest.TestCase):
         self.assertIn("name: delegate-skill", frontmatter(text))
 
     def test_frontmatter_rejects_empty_input_cleanly(self):
-        for bad in ("", "---\n", "---\n---\n", "no frontmatter", "---\nname: x\n"):
+        for bad in (
+            "",
+            "---\n",
+            "---\n---\n",
+            "---\n\n---\n",
+            "---\n   \n---\n",
+            "---\n\n---",
+            "---\r\n\t\r\n---\r\n",
+            "no frontmatter",
+            "---\nname: x\n",
+        ):
             with self.assertRaises(AssertionError):
                 frontmatter(bad)
 
@@ -497,6 +522,12 @@ class EdgeCaseTest(unittest.TestCase):
             "sk_live_abcdefghijklmnop1234",
             "rk_live_abcdefghijklmnop1234",
             "ASIAIOSFODNN7EXAMPLE",
+            "whsec_abcdefghijklmnop1234",
+            "xapp-1-A1234567890-abcdefabcdef",
+            "gldt-abcdefghijklmnopqrstuvwx",
+            "hf_abcdefghijklmnopqrstuvwx",
+            "npm_abcdefghijklmnopqrstuvwx",
+            "GOCSPX-abcdefghijklmnop1234",
         ):
             self.assertIsNotNone(
                 find_secret_material(sample), f"missed secret in {sample!r}"
@@ -638,6 +669,9 @@ class EdgeCaseTest(unittest.TestCase):
             "//example.com:8080?next=/etc/passwd",
             "//example.com#/home",
             "//[2001:db8::1]/home/page",
+            "//user:pass@example.com?x=/home",
+            "//user@example.com/home/page",
+            "//10.0.0.1/etc/passwd",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
@@ -650,6 +684,7 @@ class EdgeCaseTest(unittest.TestCase):
             "https://user@[2001:db8::1]:8080/Users/x",
             "https://en.wikipedia.org/wiki/Python_(programming_language)/home",
             "https://example.com/foo(bar)/etc/page",
+            "https://example.com/a[b]/home/x",
         ):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
