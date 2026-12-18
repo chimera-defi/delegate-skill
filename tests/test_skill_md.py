@@ -88,18 +88,22 @@ HOST_PATH = re.compile(
 URL_PATH_CHAR = (
     r"(?:\([^\s<>\"'`()\]]*\)|\[[^\s<>\"'`()\[\]]*\]|[^\s<>\"'`()\]])"
 )
+# Userinfo and host never take $ { } % \ so a host path cannot hide there,
+# and a bracket or paren group only counts as URL text after the path starts.
+URL_USERINFO = r"(?:[A-Za-z0-9._~!&*+,;=:-]*@)?"
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
     r"[A-Za-z][A-Za-z0-9+.-]*://"
-    r"(?:[^\s<>\"'`()\[\]/?#@]*@)?"
-    r"(?:\[[0-9A-Fa-f:.%]+\](?::\d+)?|[^\s<>\"'`()\[\]/?#@]*)"
+    + URL_USERINFO
+    + r"(?:\[[0-9A-Fa-f:.%]+\](?::\d+)?|[A-Za-z0-9._~!&*+,;=:-]*)"
+    + r"(?:[/?#]"
     + URL_PATH_CHAR
-    + "*"
+    + "*)?"
 )
 PROTOCOL_RELATIVE_URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.:-])//"
-    r"(?:[^\s<>\"'`()\[\]/?#@]*@)?"
-    r"(?:\[[0-9A-Fa-f:.%]+\]|(?:\d{1,3}\.){3}\d{1,3}|"
+    + URL_USERINFO
+    + r"(?:\[[0-9A-Fa-f:.%]+\]|(?:\d{1,3}\.){3}\d{1,3}|"
     r"(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})"
     r"(?::\d+)?(?:[/?#]" + URL_PATH_CHAR + r"*)?"
 )
@@ -703,6 +707,18 @@ class EdgeCaseTest(unittest.TestCase):
 
     def test_host_path_after_parenthesized_url_is_still_caught(self):
         self.assertIsNotNone(find_host_path("(https://example.com)/home/user"))
+
+    def test_host_path_inside_url_userinfo_or_host_is_still_caught(self):
+        self.assertHostPathCaught(
+            "//$HOME@example.com",
+            "//${HOME}@example.com",
+            "//%USERPROFILE%@example.com",
+            "//C:\\Users\\bob@example.com/x",
+            "https://$HOME@example.com",
+            "https://${HOME}/x",
+            "https://x.com[a]/etc/passwd",
+            "https://x.com(a)/home/u",
+        )
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
         if "Agent tool" not in SKILL:
