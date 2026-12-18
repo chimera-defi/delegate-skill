@@ -393,6 +393,23 @@ class FrontmatterTest(unittest.TestCase):
 
 
 class EdgeCaseTest(unittest.TestCase):
+    def assertSecretCaught(self, *samples):
+        for sample in samples:
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
+
+    def assertHostPathCaught(self, *samples):
+        for sample in samples:
+            self.assertIsNotNone(find_host_path(sample), f"missed host path {sample!r}")
+
+
+    def assertHostPathIgnored(self, *samples):
+        for sample in samples:
+            self.assertIsNone(find_host_path(sample), f"false host path in {sample!r}")
+
+
     def test_fenced_code_variants_are_scanned(self):
         for text in (
             "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n",
@@ -484,29 +501,23 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertLess(elapsed, 2.0, f"command_spans took {elapsed:.2f}s")
 
     def test_secret_scanner_catches_prefixed_env_assignments(self):
-        for sample in (
+        self.assertSecretCaught(
             "GEMINI_API_KEY=abc123",
             "MY_TOKEN=xyz",
             "GITHUB_SECRET: s3cr3t",
             "password=abc",
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed secret in {sample!r}"
-            )
+        )
 
     def test_secret_scanner_catches_compound_and_private_keys(self):
-        for sample in (
+        self.assertSecretCaught(
             "export AWS_SECRET_ACCESS_KEY=abc123",
             "MY_TOKENS=xyz",
             "DB_PASSWORD_HASH=abc",
             "PRIVATE_KEY=abc",
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed secret in {sample!r}"
-            )
+        )
 
     def test_secret_scanner_catches_compound_keys_and_common_tokens(self):
-        for sample in (
+        self.assertSecretCaught(
             "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
             "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
             "SECRET_KEY=abc123",
@@ -515,25 +526,19 @@ class EdgeCaseTest(unittest.TestCase):
             "credential: ghp_abcdefghijklmnopqrstuvwxyz0123456789",
             "Authorization: Bearer abcdefghijklmnopqrstuvwxyz",
             "DATABASE_URL=postgres://user:pass@example.com/db",
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed secret in {sample!r}"
-            )
+        )
 
     def test_secret_scanner_catches_spaced_key_names(self):
-        for sample in (
+        self.assertSecretCaught(
             "API key: abc123",
             "API  key: abc123",
             "Secret\tkey: xyz",
             "access key = foo",
             "access  key  id = foo",
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed secret in {sample!r}"
-            )
+        )
 
     def test_secret_scanner_catches_bare_token_formats(self):
-        for sample in (
+        self.assertSecretCaught(
             "sk-proj-abcdefghijklmnop1234",
             "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
             "github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuv",
@@ -554,21 +559,15 @@ class EdgeCaseTest(unittest.TestCase):
             "hf_abcdefghijklmnopqrstuvwx",
             "npm_abcdefghijklmnopqrstuvwx",
             "GOCSPX-abcdefghijklmnop1234",
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed secret in {sample!r}"
-            )
+        )
 
     def test_secret_scanner_catches_camelcase_compound_keys(self):
-        for sample in (
+        self.assertSecretCaught(
             "passwordHash=abc123",
             "tokenId=abc123",
             "secretValue=abc123",
             "apiKeyHash=abc123",
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed secret in {sample!r}"
-            )
+        )
 
     def test_secret_scanner_ignores_plain_words(self):
         for sample in (
@@ -582,7 +581,7 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertIsNotNone(find_secret_material("oauth_token=abc123"))
 
     def test_secret_scanner_catches_quoted_and_dotted_keys(self):
-        for sample in (
+        self.assertSecretCaught(
             '{"api_key": "abc123"}',
             "'password': 'hunter2'",
             "aws.secret.access.key=abc123",
@@ -594,13 +593,10 @@ class EdgeCaseTest(unittest.TestCase):
             "API_KEY:\n  abc123",
             "password :\r\n\t hunter2",
             '"api_key":\n    "abc123"',
-        ):
-            self.assertIsNotNone(
-                find_secret_material(sample), f"missed secret in {sample!r}"
-            )
+        )
 
     def test_host_path_scanner_catches_tilde_and_home(self):
-        for sample in (
+        self.assertHostPathCaught(
             "~/secrets/key",
             "~/.claude/skills",
             "~/.ssh/id_ed25519",
@@ -608,13 +604,10 @@ class EdgeCaseTest(unittest.TestCase):
             "$HOME/.config/x",
             "/home/user/x",
             "C:\\Users\\x",
-        ):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
+        )
 
     def test_host_path_scanner_catches_braced_home_and_windows_paths(self):
-        for sample in (
+        self.assertHostPathCaught(
             "${HOME}/.config/x",
             "${HOME:-/tmp}/x",
             "${HOME%/*}/x",
@@ -632,19 +625,13 @@ class EdgeCaseTest(unittest.TestCase):
             "C:/Users/x",
             "/etc/passwd",
             "~root/secret",
-        ):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
+        )
 
     def test_host_path_scanner_catches_bare_system_dirs(self):
-        for sample in ("ls /root", "cd /home", "cat /etc", "ls /Users"):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
+        self.assertHostPathCaught("ls /root", "cd /home", "cat /etc", "ls /Users")
 
     def test_host_path_scanner_ignores_url_paths(self):
-        for sample in (
+        self.assertHostPathIgnored(
             "https://chimericlabs.xyz/dispatchbench/",
             "https://example.com/home/page",
             "https://example.com/root/page",
@@ -655,25 +642,19 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com/a?x=~/y",
             "https://example.com/a?next=/etc/passwd",
             "https://example.com/home?next=/etc/passwd",
-        ):
-            self.assertIsNone(
-                find_host_path(sample), f"false host path in {sample!r}"
-            )
+        )
 
     def test_host_path_scanner_ignores_relative_paths(self):
-        for sample in (
+        self.assertHostPathIgnored(
             "./home/project",
             "../etc/passwd",
             "backup~2024/file",
             "foo~bar/",
             "${HOME_DIR}/x",
-        ):
-            self.assertIsNone(
-                find_host_path(sample), f"false host path in {sample!r}"
-            )
+        )
 
     def test_host_path_scanner_still_catches_prefixed_and_file_paths(self):
-        for sample in (
+        self.assertHostPathCaught(
             "path=/home/user",
             "(--/root/secret)",
             "dir=~/project",
@@ -681,24 +662,18 @@ class EdgeCaseTest(unittest.TestCase):
             "ls ~john.doe/project",
             "cat /etc/passwd",
             '"C:/Users/x"',
-        ):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
+        )
 
     def test_host_path_scanner_catches_file_urls_and_colon_paths(self):
-        for sample in (
+        self.assertHostPathCaught(
             "file:///home/user",
             "file://localhost/etc/passwd",
             "FILE:///HOME/user",
             "path:/home/user",
-        ):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
+        )
 
     def test_host_path_scanner_ignores_protocol_relative_urls(self):
-        for sample in (
+        self.assertHostPathIgnored(
             "//home.example.com/page",
             "//example.com/a?next=/home",
             "//example.com:8080/a?x=~/y",
@@ -712,13 +687,10 @@ class EdgeCaseTest(unittest.TestCase):
             "//[::1]/etc/passwd",
             "//[::1]:8080/a?x=~/y",
             "//[::1]?next=/etc/passwd",
-        ):
-            self.assertIsNone(
-                find_host_path(sample), f"false host path in {sample!r}"
-            )
+        )
 
     def test_host_path_scanner_ignores_ipv6_and_parenthesized_url_paths(self):
-        for sample in (
+        self.assertHostPathIgnored(
             "https://[2001:db8::1]/home/page",
             "http://[::1]/etc/passwd",
             "https://user@[2001:db8::1]:8080/Users/x",
@@ -727,10 +699,7 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com/a[b]/home/x",
             "https://example.com/foo[0]/etc",
             "http://[2001:db8::1]/root/page",
-        ):
-            self.assertIsNone(
-                find_host_path(sample), f"false host path in {sample!r}"
-            )
+        )
 
     def test_host_path_after_parenthesized_url_is_still_caught(self):
         self.assertIsNotNone(find_host_path("(https://example.com)/home/user"))
