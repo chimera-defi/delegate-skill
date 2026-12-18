@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for SKILL.md.
-
-SKILL.md is the repo's only shipped artifact, so the tests pin the things
-other repos and the host rely on: the skill frontmatter, the cited routing
-heading, the public-repo hygiene rules in AGENTS.md (no billing, prices,
-balances or host paths), and sanity of the embedded lane commands.
+"""Contract tests for SKILL.md: frontmatter, routing heading, hygiene and commands.
 
 Run: python3 tests/test_skill_md.py
 """
@@ -30,8 +25,7 @@ AGENTS = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
 
 REQUIRED_HEADING = "Picking the right delegate and model"
 
-# agy model ids the routing table and command examples are allowed to use.
-# Adding a lane means adding its id here on purpose.
+# agy model ids allowed in the routing table and command examples.
 AGY_MODEL_IDS = {
     "gemini-4-hydrogen-low",
     "gemini-4-hydrogen-medium",
@@ -768,7 +762,6 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(SKILL.count(f"## {REQUIRED_HEADING}"), 1)
 
     def test_agents_md_still_cites_heading(self):
-        # AGENTS.md tells contributors the heading is a stable citation.
         self.assertIn(REQUIRED_HEADING, AGENTS)
 
     def test_backticks_balanced_per_line(self):
@@ -816,7 +809,7 @@ class CommandSanityTest(unittest.TestCase):
     def test_agy_model_ids_are_known(self):
         for span in command_spans():
             for model in re.findall(r"--model\s+(\S+)", span):
-                if model.startswith("<"):  # placeholder in a template command
+                if model.startswith("<"):
                     continue
                 self.assertIn(model, AGY_MODEL_IDS, f"unknown agy model id {model}")
 
