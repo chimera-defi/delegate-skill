@@ -36,7 +36,7 @@ Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (sma
 | Harder logic that Hydrogen high fails | `gemini-4-neon-low`, `gemini-4-neon-medium` | neon-low 60/60 @ 21.7 s, L7 15/15, 0.8 weekly quota points per 12 calls; neon-medium 60/60 @ 37.4 s, 1.4 points per 12 calls (Hydrogen 0.6, a shared-batch average). Quota readings are rough and include other account use |
 | Advisor and architect: architecture and design calls, plan and diff sanity checks (alongside Fable where the host allows it) | `agy -p "..." --model gemini-4-neon-medium --output-format json </dev/null` | owner's choice, not a bench row; keep Neon quota for this; advisory only, the orchestrator decides |
 | Hard/uncovered build, or independent second-family review (agy Claude/GPT pool) | `claude-sonnet-5-5-medium` (builder), `claude-opus-5-5-medium` (planning/review, never `--effort`) | use when direct Claude/Codex is tight |
-| Unknown scope, browser/UI, sandbox | Devin | host Devin lane, via the launcher queue (see the host config); the old `devin-delegate` is retired |
+| Unknown scope, browser/UI, sandbox | Devin | `devin-delegate --task "..." --workspace <trusted git repo>` |
 | Small mechanical work, never review | Grok | `grok -p "<task>" --cwd <dir> --always-approve --no-subagents </dev/null` |
 | Fallback when others are out | Haiku low (high after a failed check) | Agent tool, `model: haiku` |
 | Review | gpt-6.3-astra medium plus a Fable `reviewer`; never gpt-6.1-sol or Grok | host staffing file |
@@ -74,9 +74,9 @@ Use for GPU/TPU jobs, long benches and model runs the host cannot do (host is CP
 
 ## Devin
 
-Devin work goes through the host's Devin lane (launcher queue); read the host config for the brief format. The old `devin-delegate` wrapper is retired and exits 2: do not call it or rely on its `--check` or timeout exit codes.
-- `devin auth login` if authentication fails; trust the workspace directory first.
-- No fallback, no history: a failed dispatch moves down the ladder.
+`devin-delegate` is a thin wrapper over `devin -p`: no fallback, no history. Check it with `devin-delegate --check`.
+- Exit 126: untrusted workspace or auth failure. Do not retry; trust the directory (Devin `trusted_workspaces.json`) or run `devin auth login`.
+- Exit 124: timed out (`DEVIN_DELEGATE_TIMEOUT`, default 600 s). Treat as failure and move down the ladder.
 - Verify its output; it is unreviewed.
 
 ## Grok
