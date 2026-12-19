@@ -821,6 +821,8 @@ class EdgeCaseTest(unittest.TestCase):
             "ls ~root",
             "cat ~alice",
             "ls ~john.doe",
+            "ls ~john+tag/project",
+            "ls ~+/project",
             "ls ~",
             "//home/user",
             "\\\\server\\share\\file",
