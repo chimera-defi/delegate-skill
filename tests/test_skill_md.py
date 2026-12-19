@@ -535,6 +535,16 @@ class ContractTest(unittest.TestCase):
                 line.count("`") % 2, 0, f"line {i} has unbalanced backticks"
             )
 
+    def test_task_routing_points_to_routing_json(self):
+        self.assertIn("$CRSS_HOME/routing.json", SKILL)
+        for stale in (
+            "Codex first for builds",
+            "Max 6 concurrent calls",
+            "default 600 s",
+            "gemini-4-neon-medium",
+        ):
+            self.assertNotIn(stale, SKILL)
+
 
 class PublicRepoHygieneTest(unittest.TestCase):
     """AGENTS.md: public repo — no billing, plan prices, balances or host paths."""
