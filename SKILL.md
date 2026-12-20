@@ -21,11 +21,11 @@ allowed-tools:
 
 # Delegate routing
 
-Task routing (task kinds, lane order, model ids, privacy, caps and time limits) lives in the host's per-user `$CRSS_HOME/routing.json`, the one source the swarm reads. Read that file first instead of restating it here; this file only holds commands and capability notes. Always scope the task: goal, constraints, acceptance check, output format.
+Task routing (task kinds, lane order, model ids, privacy, caps and time limits) lives in the host's per-user `$CRSS_HOME/routing.json` (if `CRSS_HOME` is unset, it is the crss config dir, `.config/crss` under the user's home), the one source the swarm reads. Read that file first instead of restating it here; this file only holds commands and capability notes. Always scope the task: goal, constraints, acceptance check, output format.
 
 ## Picking the right delegate and model
 
-Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (small n, rough). Use a model only where its row passes the check you need; unlisted models are not cleared.
+Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (small n, rough). Take each task kind's lane order and model from `$CRSS_HOME/routing.json`; use a model only where its lane is cleared for the task's privacy and check, and treat models outside that file as not cleared.
 
 Lane selection, model ids and caps are not restated here: read `$CRSS_HOME/routing.json` for each task kind's ordered lanes (`kinds`) and each lane's tool, model id, privacy, cap and time limit (`lanes`). Commands per tool:
 - Codex: `codex-slot exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c service_tier=priority --cd <dir> --sandbox danger-full-access --skip-git-repo-check "<task>" </dev/null`
@@ -47,7 +47,7 @@ Ids: `agy models`. The level is in the id; never pass `--effort` to orchestrator
 
 ### Pools, stop rules, fallback
 - Two separate agy quota pools: **Gemini** and **Claude/GPT** (the `claude-*` ids). Read both in `/usage`. Neon and Hydrogen draw only on the Gemini row: "Claude and GPT models" at 0% does not mean Neon is out (misread twice on 12-14; a Neon run at 08:09Z succeeded while that row read 0%).
-- Concurrency cap and model ids come from `$CRSS_HOME/routing.json` for the chosen lane (never exceed the agy host call limit). Floors: Gemini 5-hour remaining >= 15% and weekly remaining >= 15%; below either, stop launching. Overnight runs are allowed within the floors.
+- For swarm lanes, the concurrency cap and model id come from `$CRSS_HOME/routing.json` for the chosen lane; agy calls stay within the agy host call limit. Floors: Gemini 5-hour remaining >= 15% and weekly remaining >= 15%; below either, stop launching. Overnight runs are allowed within the floors.
 - Hard stop on the first `RESOURCE_EXHAUSTED (code 429)` or `UNAVAILABLE (code 503)`: no retry loops, no repeats to average out a miss. Report the exact error text.
 - Quota-out ladder: follow the ordered lanes for the task kind in `$CRSS_HOME/routing.json` (`kinds`), skipping lanes at cap 0; stop and report when exhausted.
 
@@ -69,7 +69,7 @@ Use for GPU/TPU jobs, long benches and model runs the host cannot do (host is CP
 
 `devin-delegate` is a thin wrapper over `devin -p`: no fallback, no history. Check it with `devin-delegate --check`.
 - Exit 126: untrusted workspace or auth failure. Do not retry; trust the directory (Devin `trusted_workspaces.json`) or run `devin auth login`.
-- Exit 124: timed out (timeout is the `devin` lane's `time_limit_s` in `$CRSS_HOME/routing.json`). Treat as failure and move down the ladder.
+- Exit 124: timed out (`DEVIN_DELEGATE_TIMEOUT` for the wrapper; the `devin` lane's `time_limit_s` in `$CRSS_HOME/routing.json` when run through the host lane). Treat as failure and move down the ladder.
 - Verify its output; it is unreviewed.
 
 ## Grok
