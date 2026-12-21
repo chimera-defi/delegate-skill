@@ -46,33 +46,42 @@ SECRET_ASSIGNMENT = re.compile(
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
-    r"(?:[:=][ \t]*\S|:[ \t]*\r?\n[ \t]+\S)"
+    r"(?:[:=][ \t]*(?:\S|\r?\n[ \t]+\S))"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
     re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----", re.IGNORECASE),
     re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}"),
+    re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{16,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(r"\bx(?:ox[baprs]|app)-[A-Za-z0-9-]{10,}"),
     re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
-    re.compile(r"://[^\s/:@]+:[^\s/@]+@[^\s]+"),
+    re.compile(
+        r"(?:[A-Za-z][A-Za-z0-9+.-]*:)?//(?:[^\s/:@]*):[^\s/@]+@[^\s]+"
+    ),
     re.compile(
         r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
     ),
 )
 HOST_PATH = re.compile(
-    r"(?<![A-Za-z0-9./])/(?:home|Users|root|etc)\b|"
+    r"(?<![A-Za-z0-9./\\])[\\/](?:home|Users|root|etc)\b|"
     r"(?<![A-Za-z0-9./])~/|(?<![A-Za-z0-9./])~[A-Za-z0-9_.+-]+/|"
     r"\$\{(?:HOME|USERPROFILE|APPDATA|HOMEPATH)(?![A-Za-z0-9_])[^}\n]*\}|"
     r"\$(?:HOME|USERPROFILE|APPDATA|HOMEPATH)\b|"
     r"%(?:USERPROFILE|APPDATA|HOMEPATH)%|"
-    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
+    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]|"
+    r"(?<![A-Za-z0-9])\\\\[A-Za-z0-9_.+-]+\\",
     re.IGNORECASE,
 )
-URL_PATH_CHAR = r"(?:\([^\s<>\"'`()\]]*\)|\[[^\s\[\]]*\]|[^\s<>\"'`()\[\]])"
+URL_PATH_CHAR = (
+    r"(?:\((?:[^\s<>\"'`()\[\]]|\([^\s<>\"'`()\[\]]*\))*\)"
+    r"|\[[^\s\[\]]*\]"
+    r"|[^\s<>\"'`()\[\]])"
+)
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
     r"[A-Za-z][A-Za-z0-9+.-]*://"
@@ -426,10 +435,16 @@ class EdgeCaseTest(unittest.TestCase):
             "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
             "github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuv",
             "AKIAIOSFODNN7EXAMPLE",
+            "ASIAIOSFODNN7EXAMPLE",
+            "sk_live_abcdefghijklmnop1234",
+            "GOCSPX-abcdefghijklmnop1234",
             "xoxb-1234567890-abcdefghij",
+            "xapp-1-A1234567890-abcdefghijklmnop",
             "glpat-abcdefghijklmnopqrstuv",
             "Bearer abcdefghijklmnopqrstuvwxyz",
             "postgres://user:pass@example.com/db",
+            "redis://:s3cr3t@example.com:6379/0",
+            "//user:pass@example.com/x",
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop",
             "-----BEGIN PGP PRIVATE KEY BLOCK-----",
             "-----BEGIN EC PRIVATE KEY-----",
@@ -474,6 +489,7 @@ class EdgeCaseTest(unittest.TestCase):
             "tokenValue=abc123",
             "clientSecretId=abc",
             "token:\n  abc123",
+            "token =\n  abc123",
         )
 
     def test_secret_scanner_does_not_cross_newlines(self):
@@ -508,6 +524,8 @@ class EdgeCaseTest(unittest.TestCase):
             "%USERPROFILE%\\secrets",
             "%appdata%\\token",
             "C:/Users/x",
+            "\\\\fileserver\\share\\secret",
+            "\\Users\\alice\\secret",
             "/etc/passwd",
             "~root/secret",
         )
@@ -597,6 +615,7 @@ class EdgeCaseTest(unittest.TestCase):
             "http://[::1]/etc/passwd",
             "https://user@[2001:db8::1]:8080/Users/x",
             "https://en.wikipedia.org/wiki/Python_(programming_language)/home",
+            "https://en.wikipedia.org/wiki/Foo_(bar_(baz))/home",
             "https://example.com/foo(bar)/etc/page",
             "https://[fe80::1%25eth0]/home/page",
             "https://user@[fe80::1%25eth0]:8080/Users/x",
