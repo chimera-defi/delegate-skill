@@ -185,7 +185,14 @@ class FrontmatterTest(unittest.TestCase):
         self.assertIn("name: delegate-skill", frontmatter(text))
 
     def test_frontmatter_rejects_empty_input_cleanly(self):
-        for bad in ("", "---\n", "---\n---\n", "no frontmatter", "---\nname: x\n"):
+        for bad in (
+            "",
+            "---\n",
+            "---\n---\n",
+            "no frontmatter",
+            "# no frontmatter here\n",
+            "---\nname: x\n",
+        ):
             with self.assertRaises(AssertionError):
                 frontmatter(bad)
 
@@ -197,10 +204,6 @@ class FrontmatterTest(unittest.TestCase):
             "---\nname: delegate-skill\n---  \r\nbody",
         ):
             self.assertIn("name: delegate-skill", frontmatter(text), repr(text))
-
-    def test_frontmatter_accepts_closing_fence_at_eof(self):
-        fm = frontmatter("---\nname: delegate-skill\n---")
-        self.assertIn("name: delegate-skill", fm)
 
     def test_frontmatter_rejects_bad_closer_text(self):
         for bad in ("---\nname: x\n--- x\nbody", "---\nname: x\n----\nbody"):
@@ -219,21 +222,17 @@ class FrontmatterTest(unittest.TestCase):
 
 
 class EdgeCaseTest(unittest.TestCase):
-    def test_fenced_code_commands_are_scanned(self):
-        text = "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n"
-        spans = command_spans(text)
-        self.assertTrue(any("--effort" in s for s in spans))
-        self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
-
     def test_fenced_code_variants_are_scanned(self):
         for text in (
+            "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n",
             "````sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n````\n",
             "~~~sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n~~~\n",
             "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n",
         ):
             spans = command_spans(text)
-            self.assertTrue(
-                any("--effort" in s for s in spans),
+            self.assertIn(
+                "codex-slot exec --model gpt-6.1-sol --effort high",
+                spans,
                 f"missed fenced command in {text!r}",
             )
 
@@ -259,14 +258,6 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans("````md\n```sh\ncmd one\n```\ncmd two\n````\n")
         for expected in ("```sh", "cmd one", "```", "cmd two"):
             self.assertIn(expected, spans)
-
-    def test_unclosed_fence_content_is_still_scanned(self):
-        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
-        self.assertIn("codex-slot exec --effort high", spans)
-
-    def test_unclosed_fence_is_still_scanned(self):
-        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
-        self.assertTrue(any("--effort" in s for s in spans))
 
     def test_longer_fence_is_not_closed_by_shorter_run(self):
         text = "````sh\na b\n```\nc d\n````\nafter `x y`"
@@ -343,9 +334,6 @@ class EdgeCaseTest(unittest.TestCase):
                 find_secret_material(sample), f"missed secret in {sample!r}"
             )
 
-    def test_secret_scanner_catches_spaced_api_key(self):
-        self.assertIsNotNone(find_secret_material("API key: abc123"))
-
     def test_secret_scanner_catches_bare_token_formats(self):
         for sample in (
             "sk-proj-abcdefghijklmnop1234",
@@ -384,9 +372,6 @@ class EdgeCaseTest(unittest.TestCase):
             self.assertIsNotNone(
                 find_secret_material(sample), f"missed secret in {sample!r}"
             )
-
-    def test_secret_scanner_does_not_cross_newlines(self):
-        self.assertIsNone(find_secret_material("token\n=abc"))
 
     def test_host_path_scanner_catches_tilde_and_home(self):
         for sample in (
@@ -501,10 +486,6 @@ class EdgeCaseTest(unittest.TestCase):
             self.assertIsNone(
                 find_host_path(sample), f"false host path in {sample!r}"
             )
-
-    def test_missing_frontmatter_is_rejected(self):
-        with self.assertRaises(AssertionError):
-            frontmatter("# no frontmatter here\n")
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
         if "Agent tool" not in SKILL:
