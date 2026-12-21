@@ -1,6 +1,6 @@
 ---
 name: delegate-skill
-description: "Route bounded tasks to the right lane: Codex first for builds, then Gemini via agy (tiered by DispatchBench Rounds 2-3), then Devin, Grok, Claude fallbacks."
+description: "Route bounded tasks to the right lane: take the lane, model id and cap from the host's per-user routing.json (the same source the swarm reads), then use the commands here."
 triggers:
   - which delegate should I use
   - delegate this task
@@ -21,25 +21,18 @@ allowed-tools:
 
 # Delegate routing
 
-Ladders, quota fallbacks and review slots live in the host config. Read those first; this file only holds the commands. Always scope the task: goal, constraints, acceptance check, output format.
+Task routing (task kinds, lane order, model ids, privacy, caps and time limits) lives in the host's per-user `$CRSS_HOME/routing.json` (if `CRSS_HOME` is unset, it is the crss config dir, `.config/crss` under the user's home), the one source the swarm reads. Read that file first instead of restating it here; this file only holds commands and capability notes. Always scope the task: goal, constraints, acceptance check, output format.
 
 ## Picking the right delegate and model
 
-Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (small n, rough). Use a model only where its row passes the check you need; unlisted models are not cleared.
+Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (small n, rough). Take each task kind's lane order and model from `$CRSS_HOME/routing.json`; use a model only where its lane is cleared for the task's privacy and check, and treat models outside that file as not cleared.
 
-| Task | Lane / model | Evidence |
-|---|---|---|
-| Bulk read, scan, summary (single or multi-file) | Haiku, high effort (Agent tool, `haiku-scanner` or `model: haiku`); not Gemini, whose quota is kept for Neon work | owner's choice, not a bench row |
-| Build with a check (first choice) | Codex gpt-6.3-astra medium for all tasks | `codex-slot exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c service_tier=priority --cd <dir> --sandbox danger-full-access --skip-git-repo-check "<task>" </dev/null` |
-| Bounded build / edit that Codex does not take | `gemini-4-hydrogen-medium` | 59/60 (98.3%) @ 16.3 s; argon-medium (58/60, L7 15/15) was not in `agy models` on 2026-12-01 |
-| Planning and harder builds (escalate from above) | `gemini-4-hydrogen-high` | 60/60 @ 26.9 s in Round 3 |
-| Harder logic that Hydrogen high fails | `gemini-4-neon-low`, `gemini-4-neon-medium` | neon-low 60/60 @ 21.7 s, L7 15/15, 0.8 weekly quota points per 12 calls; neon-medium 60/60 @ 37.4 s, 1.4 points per 12 calls (Hydrogen 0.6, a shared-batch average). Quota readings are rough and include other account use |
-| Advisor and architect: architecture and design calls, plan and diff sanity checks (alongside Fable where the host allows it) | `agy -p "..." --model gemini-4-neon-medium --output-format json </dev/null` | owner's choice, not a bench row; keep Neon quota for this; advisory only, the orchestrator decides |
-| Hard/uncovered build, or independent second-family review (agy Claude/GPT pool) | `claude-sonnet-5-5-medium` (builder), `claude-opus-5-5-medium` (planning/review, never `--effort`) | use when direct Claude/Codex is tight |
-| Unknown scope, browser/UI, sandbox | Devin | host Devin lane, via the launcher queue (see the host config); the old `devin-delegate` is retired |
-| Small mechanical work, never review | Grok | `grok -p "<task>" --cwd <dir> --always-approve --no-subagents </dev/null` |
-| Fallback when others are out | Haiku low (high after a failed check) | Agent tool, `model: haiku` |
-| Review | gpt-6.3-astra medium plus a Fable `reviewer`; never gpt-6.1-sol or Grok | host staffing file |
+Lane selection, model ids and caps are not restated here: read `$CRSS_HOME/routing.json` for each task kind's ordered lanes (`kinds`) and each lane's tool, model id, privacy, cap and time limit (`lanes`). Commands per tool:
+- Codex: `codex-slot exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c service_tier=priority --cd <dir> --sandbox danger-full-access --skip-git-repo-check "<task>" </dev/null`
+- Gemini and Claude via agy: see below; use the id from the host routing or `agy models`.
+- Devin: host Devin lane, via the launcher queue (see the host config); the old `devin-delegate` is retired.
+- Grok: `grok -p "<task>" --cwd <dir> --always-approve --no-subagents </dev/null`
+- Haiku: Agent tool, `model: haiku`.
 
 Judge output, not price: a weak result is redone on a stronger lane without asking. Anything user-facing (UI, copy, API design) needs Sonnet or Opus taste, never raw Devin or Haiku. Gemini output is advisory, never a review signature.
 
@@ -47,21 +40,21 @@ Judge output, not price: a weak result is redone on a stronger lane without aski
 
 Ids: `agy models`. The level is in the id; never pass `--effort` to orchestrator or Opus ids. Never xhigh, never `/swarm`. Reply is in `.response`.
 - Read-only Q&A / plan: `cd <scratch> && agy -p "<task>" --model <id> --output-format json </dev/null`
-- **Worktree harness loop (default for bounded builds)**: make an isolated git worktree, put `BRIEF.md` (goal, constraints, acceptance test) in it, then `cd <worktree> && agy -p "Read BRIEF.md. plan, build, test, refactor/review, verify" --model gemini-4-hydrogen-medium --dangerously-skip-permissions --output-format json </dev/null`. Review the diff and rerun the test yourself. Shell-less alternative: `--mode accept-edits` with "No shell access; edit files only", and the orchestrator runs the tests.
-- Scans and multi-file reads: don't send them to agy; use parallel Haiku subagents.
+- **Worktree harness loop (when routing.json selects an agy lane)**: make an isolated git worktree, put `BRIEF.md` (goal, constraints, acceptance test) in it, then `cd <worktree> && agy -p "Read BRIEF.md. plan, build, test, refactor/review, verify" --model <id> --dangerously-skip-permissions --output-format json </dev/null`. Review the diff and rerun the test yourself. Shell-less alternative: `--mode accept-edits` with "No shell access; edit files only", and the orchestrator runs the tests.
+- Scans and multi-file reads: use the ordered lanes for `kinds.scan` in `$CRSS_HOME/routing.json`; don't send them to agy.
 - Vision: put the images in the cwd and name them in the prompt.
-- Telemetry (free, no model call): `agy -p "/usage" --model gemini-4-hydrogen-low --output-format json </dev/null` before and after a batch.
+- Telemetry (free, no model call): `agy -p "/usage" --model <id> --output-format json </dev/null` before and after a batch.
 
 ### Pools, stop rules, fallback
 - Two separate agy quota pools: **Gemini** and **Claude/GPT** (the `claude-*` ids). Read both in `/usage`. Neon and Hydrogen draw only on the Gemini row: "Claude and GPT models" at 0% does not mean Neon is out (misread twice on 12-14; a Neon run at 08:09Z succeeded while that row read 0%).
-- Max 6 concurrent calls. Floors: Gemini 5-hour remaining >= 15% and weekly remaining >= 15%; below either, stop launching. Overnight runs are allowed within the floors.
+- For swarm lanes, the concurrency cap and model id come from `$CRSS_HOME/routing.json` for the chosen lane; agy calls stay within the agy host call limit. Floors: Gemini 5-hour remaining >= 15% and weekly remaining >= 15%; below either, stop launching. Overnight runs are allowed within the floors.
 - Hard stop on the first `RESOURCE_EXHAUSTED (code 429)` or `UNAVAILABLE (code 503)`: no retry loops, no repeats to average out a miss. Report the exact error text.
-- Quota-out ladder for builds: Codex out -> Gemini pool -> Claude/GPT agy pool (`claude-sonnet-5-5-medium`) -> Grok (mechanical) or Devin -> Sonnet builder. Claude/GPT pool out too -> direct Claude lanes.
+- Quota-out ladder: follow the ordered lanes for the task kind in `$CRSS_HOME/routing.json` (`kinds`), skipping lanes at cap 0; stop and report when exhausted.
 
 ## gemini-api (media and text models; `agy -p` stays for coding runs on the Pro plan)
 Official `gemini-api` CLI. Key from the host secret store (free tier; never print it, redact the key in logs). Always `--dry-run` first, then one real call; `--output-format json` for machine output; `--async` for video.
 - Works on this key (2026-11-25, one call each): `tts "text" --out x.wav` (gemini-3.8-flash-tts), `transcribe -i x.wav --format text --out t.txt`, `generate "..." -m gemini-3.1-flash-lite`, `video "..." --async` accepts a job.
-- Blocked on the free tier: `image` 429 "limit: 0 input tokens per minute on Free Tier" (gemini-nano-banana-2.1); `music` 429 "limit: 0 requests per day on Free Tier" (lyria-3.5); `video` job ended "failed"; `analyze` (default gemini-4-hydrogen) 503 "currently experiencing high demand"; `generate -m gemini-3.8-flash` hung 90 s. Check each model once before relying on it; on 429/503 fall back, do not retry in a loop. On 429 or 503 use agy or Haiku for text tasks; media has no fallback, report it.
+- Blocked on the free tier: `image` 429 "limit: 0 input tokens per minute on Free Tier" (gemini-nano-banana-2.1); `music` 429 "limit: 0 requests per day on Free Tier" (lyria-3.5); `video` job ended "failed"; `analyze` (default gemini-4-hydrogen) 503 "currently experiencing high demand"; `generate -m gemini-3.8-flash` hung 90 s. Check each model once before relying on it; on 429/503 fall back, do not retry in a loop. On 429 or 503 use the next lane in the task kind's order from `$CRSS_HOME/routing.json` for text tasks; media has no fallback, report it.
 
 ## Colab (`colab` CLI v0.8, login stored by the CLI)
 Use for GPU/TPU jobs, long benches and model runs the host cannot do (host is CPU only). Smoke tests 2026-11-25, 8192² matmul: CPU 2 vCPU 12.7 GB; T4 22 TFLOPS fp16, 12.7 GB RAM, 32 s; L4 62 TFLOPS fp16, 53 GB RAM, 12 CPUs, 19 s (2.33 units/h); TPU v5e-1 186 TFLOPS bf16, 47 GB RAM, 23 s. Not available: H100 ("Backend rejected accelerator 'H100'... quota or entitlement"), A100 and G4 (503 Service Unavailable on assign after ~190 s), TPU V6E1 (503 Service Unavailable after about 3 min); A100, G4 and V6E1 all kept returning 503 over about 1 h of retries every 5 min (01:38-02:39Z 2026-11-26), so treat them as no capacity for this account. Availability moves; test before planning a run.
@@ -76,6 +69,7 @@ Use for GPU/TPU jobs, long benches and model runs the host cannot do (host is CP
 
 Devin work goes through the host's Devin lane (launcher queue); read the host config for the brief format. The old `devin-delegate` wrapper is retired and exits 2: do not call it or rely on its `--check` or timeout exit codes.
 - `devin auth login` if authentication fails; trust the workspace directory first.
+- Timeouts: the `devin` lane's `time_limit_s` in `$CRSS_HOME/routing.json` when run through the host lane. Treat as failure and move down the ladder.
 - No fallback, no history: a failed dispatch moves down the ladder.
 - Verify its output; it is unreviewed.
 
