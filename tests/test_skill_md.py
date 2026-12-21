@@ -77,13 +77,13 @@ URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
     r"[A-Za-z][A-Za-z0-9+.-]*://"
     r"(?:[^\s<>\"'`()\[\]/?#@]*@)?"
-    r"(?:\[[0-9A-Fa-f:.%]+\](?::\d+)?|[^\s<>\"'`()\[\]/?#@]*)"
+    r"(?:\[[0-9A-Za-z:.%_-]+\](?::\d+)?|[^\s<>\"'`()\[\]/?#@]*)"
     r"(?:[/?#]" + URL_PATH_CHAR + r"*)?"
 )
 PROTOCOL_RELATIVE_URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.:/-])//"
     r"(?:[^\s/@]+@)?"
-    r"(?:\[[0-9A-Fa-f:.%]+\]|(?:[A-Za-z0-9_-]+\.)*[A-Za-z0-9_-]+)"
+    r"(?:\[[0-9A-Za-z:.%_-]+\]|(?:[A-Za-z0-9_-]+\.)*[A-Za-z0-9_-]+)"
     r"(?::\d+)?(?:[/?#]" + URL_PATH_CHAR + r"*)?"
 )
 FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*")
@@ -586,6 +586,8 @@ class EdgeCaseTest(unittest.TestCase):
             "//user:pass@example.com?x=/home",
             "//user@example.com/home/page",
             "//my_host.example.com?x=/home",
+            "//[fe80::1%25eth0]/home",
+            "//[fe80::1%25eth0]?x=/home",
         )
 
 
@@ -596,6 +598,8 @@ class EdgeCaseTest(unittest.TestCase):
             "https://user@[2001:db8::1]:8080/Users/x",
             "https://en.wikipedia.org/wiki/Python_(programming_language)/home",
             "https://example.com/foo(bar)/etc/page",
+            "https://[fe80::1%25eth0]/home/page",
+            "https://user@[fe80::1%25eth0]:8080/Users/x",
         )
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
