@@ -72,16 +72,19 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
+URL_PATH_CHAR = r"(?:\([^\s<>\"'`()\]]*\)|\[[^\s\[\]]*\]|[^\s<>\"'`()\[\]])"
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
     r"[A-Za-z][A-Za-z0-9+.-]*://"
-    r"(?:[^\s<>\"'`()\[\]]|\([^\s()]*\)|\[[^\s\[\]]*\])*"
+    r"(?:[^\s<>\"'`()\[\]/?#@]*@)?"
+    r"(?:\[[0-9A-Fa-f:.%]+\](?::\d+)?|[^\s<>\"'`()\[\]/?#@]*)"
+    r"(?:[/?#]" + URL_PATH_CHAR + r"*)?"
 )
 PROTOCOL_RELATIVE_URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.:/-])//"
     r"(?:[^\s/@]+@)?"
-    r"(?:\[[0-9A-Fa-f:.]+\]|(?:[A-Za-z0-9_-]+\.)*[A-Za-z0-9_-]+)"
-    r"(?::\d+)?(?:[/?#](?:[^\s<>\"'`()\[\]]|\([^\s()]*\)|\[[^\s\[\]]*\])*)?"
+    r"(?:\[[0-9A-Fa-f:.%]+\]|(?:[A-Za-z0-9_-]+\.)*[A-Za-z0-9_-]+)"
+    r"(?::\d+)?(?:[/?#]" + URL_PATH_CHAR + r"*)?"
 )
 FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*")
 
@@ -428,6 +431,8 @@ class EdgeCaseTest(unittest.TestCase):
             "Bearer abcdefghijklmnopqrstuvwxyz",
             "postgres://user:pass@example.com/db",
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop",
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+            "-----BEGIN EC PRIVATE KEY-----",
         )
 
     def test_secret_scanner_ignores_plain_words(self):
@@ -504,19 +509,14 @@ class EdgeCaseTest(unittest.TestCase):
             "%appdata%\\token",
             "C:/Users/x",
             "/etc/passwd",
+            "~root/secret",
         )
 
     def test_host_path_scanner_catches_shell_defaults_and_plus_tilde(self):
-        for sample in ("${HOME:-/fallback}", "~user+tag/dir"):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
+        self.assertHostPathCaught("${HOME:-/fallback}", "~user+tag/dir")
 
     def test_host_path_scanner_catches_windows_drive_double_slash(self):
-        for sample in ("C://Users/x", "D://secrets"):
-            self.assertIsNotNone(
-                find_host_path(sample), f"missed host path {sample!r}"
-            )
+        self.assertHostPathCaught("C://Users/x", "D://secrets")
 
     def test_host_path_scanner_catches_bare_system_dirs(self):
         self.assertHostPathCaught("ls /root", "cd /home", "cat /etc", "ls /Users")
@@ -581,10 +581,21 @@ class EdgeCaseTest(unittest.TestCase):
             "//example.com#x=~/y",
             "//[::1]/home",
             "//[::1]?x=/home",
+            "//[2001:db8::1]/home/page",
             "//localhost?x=/home",
             "//user:pass@example.com?x=/home",
             "//user@example.com/home/page",
             "//my_host.example.com?x=/home",
+        )
+
+
+    def test_host_path_scanner_ignores_ipv6_and_parenthesized_url_paths(self):
+        self.assertHostPathIgnored(
+            "https://[2001:db8::1]/home/page",
+            "http://[::1]/etc/passwd",
+            "https://user@[2001:db8::1]:8080/Users/x",
+            "https://en.wikipedia.org/wiki/Python_(programming_language)/home",
+            "https://example.com/foo(bar)/etc/page",
         )
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
