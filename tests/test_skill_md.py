@@ -241,18 +241,36 @@ class EdgeCaseTest(unittest.TestCase):
             )
 
     def test_fenced_code_variants_are_scanned(self):
-        for text in (
-            "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n",
-            "````sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n````\n",
-            "~~~sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n~~~\n",
-            "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n",
-        ):
-            spans = command_spans(text)
-            self.assertIn(
+        cases = (
+            (
+                "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n",
                 "codex-slot exec --model gpt-6.1-sol --effort high",
-                spans,
-                f"missed fenced command in {text!r}",
-            )
+            ),
+            (
+                "````sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n````\n",
+                "codex-slot exec --model gpt-6.1-sol --effort high",
+            ),
+            (
+                "~~~sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n~~~\n",
+                "codex-slot exec --model gpt-6.1-sol --effort high",
+            ),
+            (
+                "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n",
+                "codex-slot exec --model gpt-6.1-sol --effort high",
+            ),
+            ("~~~sh\ncodex --effort high\n~~~\n", "codex --effort high"),
+            (
+                "  ```sh\ncmd --effort high\n  ```\n",
+                "cmd --effort high",
+            ),
+            (
+                "  ```sh\n  codex-slot exec --model gpt-6.3-astra\n\n  ```\n",
+                "codex-slot exec --model gpt-6.3-astra",
+            ),
+        )
+        for text, expected in cases:
+            spans = command_spans(text)
+            self.assertIn(expected, spans, f"missed fenced command in {text!r}")
 
     def test_empty_input_has_no_commands(self):
         self.assertEqual(command_spans(""), [])
@@ -262,16 +280,6 @@ class EdgeCaseTest(unittest.TestCase):
         first.append("POLLUTED")
         self.assertNotIn("POLLUTED", command_spans())
 
-    def test_tilde_and_indented_fences_are_scanned(self):
-        self.assertIn(
-            "codex --effort high",
-            command_spans("~~~sh\ncodex --effort high\n~~~\n"),
-        )
-        self.assertIn(
-            "cmd --effort high",
-            command_spans("  ```sh\ncmd --effort high\n  ```\n"),
-        )
-
     def test_longer_fence_keeps_inner_fences_as_content(self):
         spans = command_spans("````md\n```sh\ncmd one\n```\ncmd two\n````\n")
         for expected in ("```sh", "cmd one", "```", "cmd two"):
@@ -280,11 +288,6 @@ class EdgeCaseTest(unittest.TestCase):
     def test_longer_fence_is_not_closed_by_shorter_run(self):
         text = "````sh\na b\n```\nc d\n````\nafter `x y`"
         self.assertEqual(command_spans(text), ["a b", "```", "c d", "x y"])
-
-    def test_indented_fences_are_scanned(self):
-        text = "  ```sh\n  codex-slot exec --model gpt-6.3-astra\n\n  ```\n"
-        spans = command_spans(text)
-        self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
 
     def test_multiple_inline_commands_on_one_line(self):
         text = "run `codex-slot exec --model gpt-6.3-astra` then `grok -p x` now"
