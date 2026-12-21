@@ -51,11 +51,12 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?![A-Za-z])[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*[:=][ \t]*\S"
+    r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
+    r"(?:[:=][ \t]*\S|:[ \t]*\r?\n[ \t]+\S)"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
-    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"),
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----", re.IGNORECASE),
     re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
@@ -98,9 +99,10 @@ def frontmatter(text: str = SKILL) -> str:
     )
     if not match:
         raise AssertionError("SKILL.md has no YAML frontmatter block")
-    if not match.group(1).strip():
+    body = match.group(1)
+    if not body.strip():
         raise AssertionError("SKILL.md has an empty YAML frontmatter block")
-    return match.group(1)
+    return body
 
 
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
@@ -108,34 +110,32 @@ _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
 
 
 def _inline_code_spans(line: str) -> list[str]:
-    runs: list[tuple[int, int, int]] = []
-    i = 0
-    n = len(line)
-    while i < n:
-        if line[i] == "`":
-            start = i
-            while i < n and line[i] == "`":
-                i += 1
-            runs.append((start, i, i - start))
-        else:
-            i += 1
+    """Inline code spans, honouring matching backtick-run lengths."""
+    runs = [(m.start(), m.end() - m.start()) for m in re.finditer(r"`+", line)]
+    if not runs:
+        return []
     by_length: dict[int, list[int]] = {}
-    for idx, (_, _, length) in enumerate(runs):
-        by_length.setdefault(length, []).append(idx)
+    for index, (_, length) in enumerate(runs):
+        by_length.setdefault(length, []).append(index)
     spans: list[str] = []
-    idx = 0
-    while idx < len(runs):
-        _, run_end, length = runs[idx]
-        positions = by_length[length]
-        pos = bisect.bisect_right(positions, idx)
-        if pos >= len(positions):
-            idx += 1
+    index = 0
+    while index < len(runs):
+        start, length = runs[index]
+        slash = start
+        while slash and line[slash - 1] == "\\":
+            slash -= 1
+        if (start - slash) % 2:
+            start, length = start + 1, length - 1
+        same = by_length.get(length, ())
+        pos = bisect.bisect_right(same, index)
+        if not length or pos == len(same):
+            index += 1
             continue
-        close_idx = positions[pos]
-        content = line[run_end : runs[close_idx][0]]
+        close = same[pos]
+        content = line[start + length : runs[close][0]]
         if content and re.search(r"\s", content):
             spans.append(content)
-        idx = close_idx + 1
+        index = close + 1
     return spans
 
 
@@ -343,6 +343,12 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
 
+    def test_multi_backtick_inline_spans_preserve_content(self):
+        self.assertEqual(
+            command_spans("run ``cmd `a b` --effort high`` now"),
+            ["cmd `a b` --effort high"],
+        )
+
     def test_multiple_inline_commands_on_one_line(self):
         text = "run `codex-slot exec --model gpt-6.3-astra` then `grok -p x` now"
         spans = command_spans(text)
@@ -473,6 +479,25 @@ class EdgeCaseTest(unittest.TestCase):
                 find_secret_material(sample), f"missed secret in {sample!r}"
             )
 
+    def test_secret_scanner_catches_private_key_header_variants(self):
+        for sample in (
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+            "-----begin rsa private key-----",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed private key header {sample!r}"
+            )
+
+    def test_secret_scanner_catches_camel_and_next_line_assignments(self):
+        for sample in (
+            "tokenValue=abc123",
+            "clientSecretId=abc",
+            "token:\n  abc123",
+        ):
+            self.assertIsNotNone(
+                find_secret_material(sample), f"missed secret in {sample!r}"
+            )
+
     def test_secret_scanner_does_not_cross_newlines(self):
         self.assertIsNone(find_secret_material("token\n=abc"))
 
@@ -513,6 +538,18 @@ class EdgeCaseTest(unittest.TestCase):
             "C:/Users/x",
             "/etc/passwd",
         ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_shell_defaults_and_plus_tilde(self):
+        for sample in ("${HOME:-/fallback}", "~user+tag/dir"):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_windows_drive_double_slash(self):
+        for sample in ("C://Users/x", "D://secrets"):
             self.assertIsNotNone(
                 find_host_path(sample), f"missed host path {sample!r}"
             )
