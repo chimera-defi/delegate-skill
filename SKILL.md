@@ -30,7 +30,7 @@ Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (sma
 Lane selection, model ids and caps are not restated here: read `$CRSS_HOME/routing.json` for each task kind's ordered lanes (`kinds`) and each lane's tool, model id, privacy, cap and time limit (`lanes`). Commands per tool:
 - Codex: `codex-slot exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c service_tier=priority --cd <dir> --sandbox danger-full-access --skip-git-repo-check "<task>" </dev/null`
 - Gemini and Claude via agy: see below; use the id from the host routing or `agy models`.
-- Devin: `devin-delegate --task "..." --workspace <trusted git repo>` (see below).
+- Devin: host Devin lane, via the launcher queue (see the host config); the old `devin-delegate` is retired.
 - Grok: `grok -p "<task>" --cwd <dir> --always-approve --no-subagents </dev/null`
 - Haiku: Agent tool, `model: haiku`.
 
@@ -67,9 +67,10 @@ Use for GPU/TPU jobs, long benches and model runs the host cannot do (host is CP
 
 ## Devin
 
-`devin-delegate` is a thin wrapper over `devin -p`: no fallback, no history. Check it with `devin-delegate --check`.
-- Exit 126: untrusted workspace or auth failure. Do not retry; trust the directory (Devin `trusted_workspaces.json`) or run `devin auth login`.
-- Exit 124: timed out (`DEVIN_DELEGATE_TIMEOUT` for the wrapper; the `devin` lane's `time_limit_s` in `$CRSS_HOME/routing.json` when run through the host lane). Treat as failure and move down the ladder.
+Devin work goes through the host's Devin lane (launcher queue); read the host config for the brief format. The old `devin-delegate` wrapper is retired and exits 2: do not call it or rely on its `--check` or timeout exit codes.
+- `devin auth login` if authentication fails; trust the workspace directory first.
+- Timeouts: the `devin` lane's `time_limit_s` in `$CRSS_HOME/routing.json` when run through the host lane. Treat as failure and move down the ladder.
+- No fallback, no history: a failed dispatch moves down the ladder.
 - Verify its output; it is unreviewed.
 
 ## Grok
