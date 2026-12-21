@@ -170,7 +170,7 @@ def _fenced_lines(text: str):
 
 
 @lru_cache(maxsize=8)
-def _command_spans(text: str) -> tuple[str, ...]:
+def _command_spans(text: str = SKILL) -> tuple[str, ...]:
     """Command snippets: fenced code lines and inline backtick spans with spaces."""
     spans: list[str] = []
     for _, line, in_fence in _fenced_lines(text):
@@ -505,6 +505,18 @@ class EdgeCaseTest(unittest.TestCase):
             "C:/Users/x",
             "/etc/passwd",
         )
+
+    def test_host_path_scanner_catches_shell_defaults_and_plus_tilde(self):
+        for sample in ("${HOME:-/fallback}", "~user+tag/dir"):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_catches_windows_drive_double_slash(self):
+        for sample in ("C://Users/x", "D://secrets"):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
 
     def test_host_path_scanner_catches_bare_system_dirs(self):
         self.assertHostPathCaught("ls /root", "cd /home", "cat /etc", "ls /Users")
