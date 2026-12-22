@@ -67,6 +67,9 @@ SECRET_VALUE_PATTERNS = (
     re.compile(r"\bxapp-[A-Za-z0-9-]{10,}"),
     re.compile(r"\bgl(?:pat|dt|rt|cbt)-[A-Za-z0-9_-]{20,}"),
     re.compile(r"\b(?:hf|npm)_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bpypi-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\bya29\.[A-Za-z0-9_-]{20,}"),
+    re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,}"),
     re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{16,}"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
     re.compile(
@@ -77,7 +80,8 @@ SECRET_VALUE_PATTERNS = (
     ),
 )
 HOST_PATH = re.compile(
-    r"(?<![A-Za-z0-9./\\])[/\\]+(?:home|Users|root|etc)\b|"
+    r"(?<![A-Za-z0-9./\\])[/\\]+(?:home|Users|root|etc|opt|var|srv|mnt|private)\b|"
+    r"(?<![A-Za-z0-9./])/usr/local\b|"
     r"(?<![A-Za-z0-9./])~/|"
     r"(?<![A-Za-z0-9./])~[A-Za-z_.+-][A-Za-z0-9_.+-]*(?![A-Za-z0-9_.+~-])|"
     r"(?<![A-Za-z0-9./])~(?:$|(?=[\s\"'`\)\],;:]))|"
@@ -88,14 +92,9 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
 )
-URL_PATH_CHAR = (
-    r"(?:\((?:[^\s<>\"'`()\[\]]|\([^\s<>\"'`()\[\]]*\))*\)"
-    r"|\[[^\s<>\"'`()\[\]]*\]"
-    r"|[^\s<>\"'`()\[\]])"
-)
 # Userinfo and host never take raw $ { } % \ so a host path cannot hide
-# there; percent-encoded octets are still valid URL characters. Bracket or
-# paren groups only count as URL text after the path has started.
+# there; percent-encoded octets are still valid URL characters. Paths are
+# masked separately with balanced bracket handling (see _mask_urls).
 URL_PCT = r"%[0-9A-Fa-f]{2}"
 URL_USERINFO = (
     r"(?:(?:[A-Za-z0-9._~!&*+,;=:-]|" + URL_PCT + r")*@)?"
@@ -109,9 +108,6 @@ URL = re.compile(
     r"[A-Za-z][A-Za-z0-9+.-]*://"
     + URL_USERINFO
     + URL_HOST
-    + r"(?:[/?#]"
-    + URL_PATH_CHAR
-    + "*)?"
 )
 PROTOCOL_RELATIVE_URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.:-])//"
@@ -119,26 +115,64 @@ PROTOCOL_RELATIVE_URL = re.compile(
     + r"(?:\[(?:[0-9A-Za-z:.]|" + URL_PCT + r")+\]|"
     r"(?:\d{1,3}\.){3}\d{1,3}|localhost|"
     r"(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}\.?)"
-    r"(?::\d+)?(?:[/?#]" + URL_PATH_CHAR + r"*)?"
+    r"(?::\d+)?"
 )
 FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*/+")
 
 
-_FRONTMATTER_OPEN = re.compile(r"\A---[ \t]*\r?\n")
+_URL_STOP = frozenset(" \t\r\n<>\"'`")
+_URL_PAIRS = {")": "(", "]": "["}
+
+
+def _url_end(text: str, end: int) -> int:
+    """Extend a URL match over path characters, balancing nested brackets."""
+    if end >= len(text) or text[end] not in "/?#":
+        return end
+    stack: list[str] = []
+    balanced = end
+    index = end
+    while index < len(text) and text[index] not in _URL_STOP:
+        char = text[index]
+        if char in "([":
+            stack.append(char)
+        elif char in _URL_PAIRS:
+            if not stack or stack[-1] != _URL_PAIRS[char]:
+                break
+            stack.pop()
+        if not stack:
+            balanced = index + 1
+        index += 1
+    return balanced
+
+
+def _mask_urls(text: str) -> str:
+    spans = []
+    for pattern in (URL, PROTOCOL_RELATIVE_URL):
+        for match in pattern.finditer(text):
+            spans.append((match.start(), _url_end(text, match.end())))
+    for start, end in sorted(spans, reverse=True):
+        text = text[:start] + " " * (end - start) + text[end:]
+    return text
+
+
+_FRONTMATTER_OPEN = re.compile(r"\A---[ \t]*(?:\r\n|\r|\n)")
 
 
 def _frontmatter_close(text: str, start: int):
     pos = start
     while True:
-        index = text.find("\n---", pos)
-        if index == -1:
+        candidates = [
+            index
+            for index in (text.find("\n---", pos), text.find("\r---", pos))
+            if index != -1
+        ]
+        if not candidates:
             return None
+        index = min(candidates)
         end = index + 4
         while end < len(text) and text[end] in " \t":
             end += 1
-        if end == len(text) or text[end] == "\n" or (
-            text[end] == "\r" and end + 1 < len(text) and text[end + 1] == "\n"
-        ):
+        if end == len(text) or text[end] in "\r\n":
             return index - 1 if index > 0 and text[index - 1] == "\r" else index
         pos = index + 1
 
@@ -258,6 +292,9 @@ _SECRET_VALUE_LITERALS = (
     (("xapp-",),),
     (("glpat-", "gldt-", "glrt-", "glcbt-"),),
     (("hf_", "npm_"),),
+    (("pypi-",),),
+    (("ya29.",),),
+    (("hooks.slack.com/services/",),),
     (("GOCSPX-",),),
     (("bearer",),),
     (("//",), ("@",)),
@@ -272,6 +309,12 @@ _HOST_PATH_LITERALS = (
     "/users",
     "/root",
     "/etc",
+    "/opt",
+    "/var",
+    "/srv",
+    "/mnt",
+    "/private",
+    "/usr/local",
     "/~",
     "${home",
     "${userprofile",
@@ -345,10 +388,7 @@ def find_secret_material(text: str = SKILL):
 
 @lru_cache(maxsize=128)
 def find_host_path(text: str = SKILL):
-    if "://" in text:
-        text = URL.sub(" ", text)
-    if "//" in text:
-        text = PROTOCOL_RELATIVE_URL.sub(" ", text)
+    text = _mask_urls(text)
     if "://" in text:
         text = FILE_URL_AUTHORITY.sub("/", text)
     lowered = text.lower()
@@ -401,6 +441,7 @@ class FrontmatterTest(unittest.TestCase):
         for text in (
             "---\nname: delegate-skill\n---",
             "---\r\nname: delegate-skill\r\n---",
+            "---\rname: delegate-skill\r---\rbody",
             "--- \nname: delegate-skill\n---\t\nbody",
             "---\nname: delegate-skill\n---  \r\nbody",
         ):
@@ -617,13 +658,25 @@ class EdgeCaseTest(unittest.TestCase):
             "-----BEGIN EC PRIVATE KEY-----",
             "sk_live_abcdefghijklmnop1234",
             "rk_live_abcdefghijklmnop1234",
-            "ASIAIOSFODNN7EXAMPLE",
+            "ASIA" + "IOSFODNN7EXAMPLE",
             "whsec_abcdefghijklmnop1234",
             "xapp-1-A1234567890-abcdefghijklmnop",
             "gldt-abcdefghijklmnopqrstuvwx",
             "hf_abcdefghijklmnopqrstuvwx",
             "npm_abcdefghijklmnopqrstuvwx",
             "GOCSPX-abcdefghijklmnop1234",
+        )
+
+    def test_secret_scanner_catches_extended_token_formats(self):
+        self.assertSecretCaught(
+            "sk_live_" + "51Nabcdefghijklmnopqrstuvwx",
+            "rk_live_" + "51Nabcdefghijklmnopqrstuvwx",
+            "npm_" + "abcdefghijklmnopqrstuvwxyz0123456789",
+            "pypi-" + "AgEIcHlwaS5vcmcabcdefghijklmnop",
+            "hf_" + "abcdefghijklmnopqrstuvwxyz012345",
+            "ASIA" + "IOSFODNN7EXAMPLE",
+            "ya29." + "a0AfH6SMBabcdefghijklmnopqrstuv",
+            "https://hooks.slack.com/" + "services/T00000000/B00000000/abcdefghijklmnopqrstuvwx",
         )
 
     def test_secret_scanner_catches_camelcase_compound_keys(self):
@@ -723,6 +776,17 @@ class EdgeCaseTest(unittest.TestCase):
             "ls /root", "cd /home", "cat /etc", "ls /Users", "cat //etc/passwd"
         )
 
+    def test_host_path_scanner_catches_common_system_dirs_and_bare_user_tilde(self):
+        self.assertHostPathCaught(
+            "/opt/secret",
+            "/var/lib/secret",
+            "/srv/secret",
+            "/mnt/secret",
+            "/usr/local/secret",
+            "/private/secret",
+            "~root",
+        )
+
     def test_host_path_scanner_ignores_url_paths(self):
         self.assertHostPathIgnored(
             "sed 's/\\\\n\\\\t/x/'",
@@ -817,6 +881,14 @@ class EdgeCaseTest(unittest.TestCase):
             "https://en.wikipedia.org/wiki/Foo_(bar_(baz))/home",
             "https://[fe80::1%25eth0]/home/page",
             "https://user@[fe80::1%25eth0]:8080/Users/x",
+        )
+
+    def test_host_path_scanner_ignores_three_level_parenthesized_url_paths(self):
+        self.assertHostPathIgnored(
+            "https://docs.example.test/wiki/Module_(sub_(inner_(leaf)))/home",
+            "https://docs.example.test/wiki/Module_(sub_(inner_(leaf)))/etc/passwd",
+            "https://docs.example.test/wiki/Thing_(a_(b_(c_(d))))/Users/x",
+            "//docs.example.test/wiki/Module_(sub_(inner_(leaf)))/home",
         )
 
     def test_host_path_after_parenthesized_url_is_still_caught(self):
@@ -930,6 +1002,31 @@ class CommandSanityTest(unittest.TestCase):
         for span in command_spans():
             for flag in BANNED_COMMAND_FLAGS:
                 self.assertNotIn(flag, span, f"banned flag {flag} in command: {span}")
+
+
+    def test_permission_bypass_flags_never_in_commands(self):
+        for span in command_spans():
+            for flag in (
+                "danger-full-access",
+                "--skip-git-repo-check",
+                "--dangerously-skip-permissions",
+                "--always-approve",
+            ):
+                self.assertNotIn(flag, span, f"unsafe flag {flag} in command: {span}")
+
+    def test_codex_build_runs_sandboxed_in_git_repo(self):
+        spans = [s for s in command_spans() if s.startswith("codex-slot exec")]
+        self.assertTrue(spans, "no `codex-slot exec` command documented")
+        for span in spans:
+            self.assertIn("--sandbox workspace-write", span)
+
+    def test_prompt_arguments_are_not_double_quoted(self):
+        prompt_arg = re.compile(r"(?:^|\s)(?:-p|--task)\s+\"")
+        for span in command_spans():
+            self.assertIsNone(
+                prompt_arg.search(span),
+                f"prompt argument can expand shell substitutions: {span}",
+            )
 
 
 CHILD_ENV = "DELEGATE_SKILL_TEST_CHILD"
