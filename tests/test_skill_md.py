@@ -51,7 +51,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
-    r"(?:[:=][ \t]*\S|:[ \t]*\r?\n[ \t]+\S)"
+    r"(?:[:=][ \t]*(?:\S|\r?\n[ \t]+\S))"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -69,13 +69,15 @@ SECRET_VALUE_PATTERNS = (
     re.compile(r"\b(?:hf|npm)_[A-Za-z0-9]{20,}"),
     re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{16,}"),
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
-    re.compile(r"://[^\s/:@]+:[^\s/@]+@[^\s]+"),
+    re.compile(
+        r"(?:[A-Za-z][A-Za-z0-9+.-]*:)?//(?:[^\s/:@]*):[^\s/@]+@[^\s]+"
+    ),
     re.compile(
         r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
     ),
 )
 HOST_PATH = re.compile(
-    r"(?<![A-Za-z0-9./])/+?(?:home|Users|root|etc)\b|"
+    r"(?<![A-Za-z0-9./\\])[/\\]+(?:home|Users|root|etc)\b|"
     r"(?<![A-Za-z0-9./])~/|"
     r"(?<![A-Za-z0-9./])~[A-Za-z_.+-][A-Za-z0-9_.+-]*(?![A-Za-z0-9_.+~-])|"
     r"(?<![A-Za-z0-9./])~(?:$|(?=[\s\"'`\)\],;:]))|"
@@ -87,16 +89,26 @@ HOST_PATH = re.compile(
     re.IGNORECASE,
 )
 URL_PATH_CHAR = (
-    r"(?:\([^\s<>\"'`()\]]*\)|\[[^\s<>\"'`()\[\]]*\]|[^\s<>\"'`()\]])"
+    r"(?:\((?:[^\s<>\"'`()\[\]]|\([^\s<>\"'`()\[\]]*\))*\)"
+    r"|\[[^\s<>\"'`()\[\]]*\]"
+    r"|[^\s<>\"'`()\[\]])"
 )
-# Userinfo and host never take $ { } % \ so a host path cannot hide there,
-# and a bracket or paren group only counts as URL text after the path starts.
-URL_USERINFO = r"(?:[A-Za-z0-9._~!&*+,;=:-]*@)?"
+# Userinfo and host never take raw $ { } % \ so a host path cannot hide
+# there; percent-encoded octets are still valid URL characters. Bracket or
+# paren groups only count as URL text after the path has started.
+URL_PCT = r"%[0-9A-Fa-f]{2}"
+URL_USERINFO = (
+    r"(?:(?:[A-Za-z0-9._~!&*+,;=:-]|" + URL_PCT + r")*@)?"
+)
+URL_HOST = (
+    r"(?:\[(?:[0-9A-Za-z:.]|" + URL_PCT + r")+\](?::\d+)?|"
+    r"(?:[A-Za-z0-9._~!&*+,;=:-]|" + URL_PCT + r")*)"
+)
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
     r"[A-Za-z][A-Za-z0-9+.-]*://"
     + URL_USERINFO
-    + r"(?:\[[0-9A-Fa-f:.%]+\](?::\d+)?|[A-Za-z0-9._~!&*+,;=:-]*)"
+    + URL_HOST
     + r"(?:[/?#]"
     + URL_PATH_CHAR
     + "*)?"
@@ -104,8 +116,9 @@ URL = re.compile(
 PROTOCOL_RELATIVE_URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.:-])//"
     + URL_USERINFO
-    + r"(?:\[[0-9A-Fa-f:.%]+\]|(?:\d{1,3}\.){3}\d{1,3}|localhost|"
-    r"(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\.?)"
+    + r"(?:\[(?:[0-9A-Za-z:.]|" + URL_PCT + r")+\]|"
+    r"(?:\d{1,3}\.){3}\d{1,3}|localhost|"
+    r"(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}\.?)"
     r"(?::\d+)?(?:[/?#]" + URL_PATH_CHAR + r"*)?"
 )
 FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*/+")
@@ -247,7 +260,7 @@ _SECRET_VALUE_LITERALS = (
     (("hf_", "npm_"),),
     (("GOCSPX-",),),
     (("bearer",),),
-    (("://",), ("@",)),
+    (("//",), ("@",)),
     (("eyJ",),),
 )
 
@@ -278,6 +291,10 @@ _HOST_PATH_LITERALS = (
     "%homepath",
     "%homedrive",
     "\\\\",
+    "\\home",
+    "\\users",
+    "\\root",
+    "\\etc",
 )
 
 
@@ -304,8 +321,8 @@ def _find_secret_assignment(text: str):
             hint in line.lower() for hint in _SECRET_KEYWORD_HINTS
         ):
             end = offset + len(line)
-            # A YAML-style "key:" may carry its value on the next line.
-            if line.rstrip().endswith(":") and index + 1 < len(lines):
+            # A YAML-style "key:" or wrapped assignment may carry its value on the next line.
+            if line.rstrip().endswith((":", "=")) and index + 1 < len(lines):
                 end += len(lines[index + 1])
             match = SECRET_ASSIGNMENT.search(text, offset, end)
             if match:
@@ -374,6 +391,7 @@ class FrontmatterTest(unittest.TestCase):
             "---\n\n---",
             "---\r\n\t\r\n---\r\n",
             "no frontmatter",
+            "# no frontmatter here\n",
             "---\nname: x\n",
         ):
             with self.assertRaises(AssertionError):
@@ -435,6 +453,9 @@ class EdgeCaseTest(unittest.TestCase):
                 f"missed fenced command in {text!r}",
             )
             self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
+            self.assertIn(
+                "codex-slot exec --model gpt-6.1-sol --effort high", spans
+            )
 
     def test_empty_input_has_no_commands(self):
         self.assertEqual(command_spans(""), [])
@@ -463,6 +484,11 @@ class EdgeCaseTest(unittest.TestCase):
             command_spans("  ```sh\ncmd --effort high\n  ```\n"),
         )
 
+    def test_outside_fence_lines_skip_fenced_blocks(self):
+        text = "before `a b`\n```sh\necho `\n```\nafter `c d`\n"
+        lines = [line for _, line in outside_fence_lines(text)]
+        self.assertEqual(lines, ["before `a b`", "after `c d`"])
+
     def test_longer_fence_keeps_inner_fences_as_content(self):
         spans = command_spans("````md\n```sh\ncmd one\n```\ncmd two\n````\n")
         for expected in ("```sh", "cmd one", "```", "cmd two"):
@@ -482,6 +508,12 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
         self.assertIn("grok -p x", spans)
+
+    def test_multi_backtick_inline_spans_preserve_content(self):
+        self.assertEqual(
+            command_spans("run ``cmd `a b` --effort high`` now"),
+            ["cmd `a b` --effort high"],
+        )
 
     def test_multi_backtick_inline_code_keeps_inner_backticks(self):
         text = "run ``echo `date` && codex --effort high`` now"
@@ -518,6 +550,14 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertTrue(any("--effort" in s for s in spans))
         self.assertLess(elapsed, 2.0, f"command_spans took {elapsed:.2f}s")
 
+    def test_unmatched_varying_backtick_runs_are_linear(self):
+        malformed = "".join("`" * i + "x" for i in range(1, 1001))
+        start = time.monotonic()
+        spans = command_spans(malformed)
+        elapsed = time.monotonic() - start
+        self.assertFalse(spans)
+        self.assertLess(elapsed, 2.0, f"command_spans took {elapsed:.2f}s")
+
     def test_secret_scanner_catches_prefixed_env_assignments(self):
         self.assertSecretCaught(
             "GEMINI_API_KEY=abc123",
@@ -528,7 +568,10 @@ class EdgeCaseTest(unittest.TestCase):
 
     def test_secret_scanner_catches_compound_and_private_keys(self):
         self.assertSecretCaught(
+            "AWS_SECRET_ACCESS_KEY=abc123",
             "export AWS_SECRET_ACCESS_KEY=abc123",
+            "AWS_ACCESS_KEY_ID=abc123",
+            "SECRET_KEY=s3cr3t",
             "MY_TOKENS=xyz",
             "DB_PASSWORD_HASH=abc",
             "PRIVATE_KEY=abc",
@@ -565,15 +608,18 @@ class EdgeCaseTest(unittest.TestCase):
             "glpat-abcdefghijklmnopqrstuv",
             "Bearer abcdefghijklmnopqrstuvwxyz",
             "postgres://user:pass@example.com/db",
+            "redis://:s3cr3t@example.com:6379/0",
+            "//user:pass@example.com/x",
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop",
             "-----begin rsa private key-----",
             "-----BEGIN PGP PRIVATE KEY BLOCK-----",
             "-----BEGIN SSH2 ENCRYPTED PRIVATE KEY-----",
+            "-----BEGIN EC PRIVATE KEY-----",
             "sk_live_abcdefghijklmnop1234",
             "rk_live_abcdefghijklmnop1234",
             "ASIAIOSFODNN7EXAMPLE",
             "whsec_abcdefghijklmnop1234",
-            "xapp-1-A1234567890-abcdefabcdef",
+            "xapp-1-A1234567890-abcdefghijklmnop",
             "gldt-abcdefghijklmnopqrstuvwx",
             "hf_abcdefghijklmnopqrstuvwx",
             "npm_abcdefghijklmnopqrstuvwx",
@@ -586,6 +632,14 @@ class EdgeCaseTest(unittest.TestCase):
             "tokenId=abc123",
             "secretValue=abc123",
             "apiKeyHash=abc123",
+        )
+
+    def test_secret_scanner_catches_camel_and_next_line_assignments(self):
+        self.assertSecretCaught(
+            "tokenValue=abc123",
+            "clientSecretId=abc",
+            "token:\n  abc123",
+            "token =\n  abc123",
         )
 
     def test_secret_scanner_ignores_plain_words(self):
@@ -611,7 +665,12 @@ class EdgeCaseTest(unittest.TestCase):
             "`api_key`: abc123",
             "os.environ['API_KEY']='abc'",
             'os.environ["API_KEY"] = "abc"',
+            'os.environ["API_KEY"]="abc"',
             "[API_KEY] = abc123",
+            "api.key=abc123",
+            "private.key=abc",
+            "access.key.id=abc123",
+            "client.secret=abc",
             "API_KEY:\n  abc123",
             "password :\r\n\t hunter2",
             '"api_key":\n    "abc123"',
@@ -623,6 +682,7 @@ class EdgeCaseTest(unittest.TestCase):
             "~/.claude/skills",
             "~/.ssh/id_ed25519",
             "/etc/",
+            "~user+tag/dir",
             "$HOME/.config/x",
             "/home/user/x",
             "C:\\Users\\x",
@@ -632,11 +692,14 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertHostPathCaught(
             "${HOME}/.config/x",
             "${HOME:-/tmp}/x",
+            "${HOME:-/fallback}",
             "${HOME%/*}/x",
+            "${HOME##*/}/x",
             "${HOMEPATH}\\x",
             "D:/work/repo",
             "D:/secrets",
             "C://Users/x",
+            "D://secrets",
             "%USERPROFILE%\\x",
             "%HOMEDRIVE%\\x",
             "ls ~root",
@@ -649,6 +712,8 @@ class EdgeCaseTest(unittest.TestCase):
             "%USERPROFILE%\\secrets",
             "%appdata%\\token",
             "C:/Users/x",
+            "\\\\fileserver\\share\\secret",
+            "\\Users\\alice\\secret",
             "/etc/passwd",
             "~root/secret",
         )
@@ -671,6 +736,10 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com/a?x=~/y",
             "https://example.com/a?next=/etc/passwd",
             "https://example.com/home?next=/etc/passwd",
+            "https://example.com/~user/page",
+            "https://example.com/path?drive=C:/Users",
+            "https://example.com/a(b)/home",
+            "https://[::1]/home/x",
         )
 
     def test_host_path_scanner_ignores_relative_paths(self):
@@ -689,6 +758,7 @@ class EdgeCaseTest(unittest.TestCase):
             "dir=~/project",
             "ls ~user/dir",
             "ls ~john.doe/project",
+            "ls ~.user/project",
             "cat /etc/passwd",
             '"C:/Users/x"',
         )
@@ -723,6 +793,15 @@ class EdgeCaseTest(unittest.TestCase):
             "//[::1]?next=/home",
             "//user:pass@example.com/a?next=/home",
             "//example.com./a?next=/home",
+            "//example.com:8080/a?next=/etc/passwd",
+            "//example.com?next=/etc/passwd",
+            "//example.com#x=~/y",
+            "//[::1]/home",
+            "//[::1]?x=/home",
+            "//localhost?x=/home",
+            "//my_host.example.com?x=/home",
+            "//[fe80::1%25eth0]/home",
+            "//[fe80::1%25eth0]?x=/home",
         )
 
     def test_host_path_scanner_ignores_ipv6_and_parenthesized_url_paths(self):
@@ -735,6 +814,9 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com/a[b]/home/x",
             "https://example.com/foo[0]/etc",
             "http://[2001:db8::1]/root/page",
+            "https://en.wikipedia.org/wiki/Foo_(bar_(baz))/home",
+            "https://[fe80::1%25eth0]/home/page",
+            "https://user@[fe80::1%25eth0]:8080/Users/x",
         )
 
     def test_host_path_after_parenthesized_url_is_still_caught(self):
