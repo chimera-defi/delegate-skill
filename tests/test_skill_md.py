@@ -117,7 +117,7 @@ PROTOCOL_RELATIVE_URL = re.compile(
     r"(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}\.?)"
     r"(?::\d+)?"
 )
-FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/\\]*[/\\]+")
+FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*[/\\]+")
 
 
 _URL_STOP = frozenset(" \t\r\n<>\"'`")
@@ -421,16 +421,21 @@ def find_secret_material(text: str = SKILL):
     return _find_secret_assignment(text)
 
 
-@lru_cache(maxsize=128)
-def find_host_path(text: str = SKILL):
-    text = _mask_urls(text)
-    if "://" in text:
-        text = FILE_URL_AUTHORITY.sub("/", text)
+def _search_host_path(text: str):
     lowered = text.lower()
     if not any(literal in lowered for literal in _HOST_PATH_LITERALS):
         if not _TILDE_OR_DRIVE.search(text):
             return None
     return HOST_PATH.search(text)
+
+
+@lru_cache(maxsize=128)
+def find_host_path(text: str = SKILL):
+    text = _mask_urls(text)
+    found = _search_host_path(text)
+    if found is not None or "://" not in text:
+        return found
+    return _search_host_path(FILE_URL_AUTHORITY.sub("/", text))
 
 
 class FrontmatterTest(unittest.TestCase):
