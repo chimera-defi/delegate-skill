@@ -22,6 +22,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = (ROOT / "SKILL.md").read_text(encoding="utf-8")
 AGENTS = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+
+# README's `~/.claude/skills` is Claude Code's standard per-user install
+# directory: a portable setup instruction, not a machine-specific host path.
+PORTABLE_README_HOST_PATH = "~/.claude/skills"
 
 REQUIRED_HEADING = "Picking the right delegate and model"
 
@@ -798,10 +803,26 @@ class PublicRepoHygieneTest(unittest.TestCase):
         )
 
     def test_no_host_specific_paths(self):
-        self.assertIsNone(find_host_path(SKILL), "host-specific path found")
+        for name, text in (
+            ("SKILL.md", SKILL),
+            ("README.md", README.replace(PORTABLE_README_HOST_PATH, "")),
+            ("AGENTS.md", AGENTS),
+        ):
+            with self.subTest(name):
+                self.assertIsNone(
+                    find_host_path(text), f"host-specific path found in {name}"
+                )
 
     def test_no_secret_material(self):
-        self.assertIsNone(find_secret_material(SKILL), "secret material found")
+        for name, text in (
+            ("SKILL.md", SKILL),
+            ("README.md", README),
+            ("AGENTS.md", AGENTS),
+        ):
+            with self.subTest(name):
+                self.assertIsNone(
+                    find_secret_material(text), f"secret material found in {name}"
+                )
 
 
 class CommandSanityTest(unittest.TestCase):
@@ -888,6 +909,7 @@ class EntryPointTest(unittest.TestCase):
             root / "tests" / "test_skill_md.py",
         )
         (root / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
+        (root / "README.md").write_text(README, encoding="utf-8")
         if skill_text is not None:
             (root / "SKILL.md").write_text(skill_text, encoding="utf-8")
         return root
