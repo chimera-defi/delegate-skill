@@ -167,7 +167,9 @@ _FRONTMATTER_OPEN = re.compile(r"\A---[ \t]*(?:\r\n|\r|\n)")
 
 
 def _frontmatter_close(text: str, start: int):
-    pos = start
+    # Start one character back: the newline that ended the opening fence can
+    # also be the newline before an immediately following closing fence.
+    pos = start - 1
     while True:
         candidates = [
             index
@@ -478,6 +480,8 @@ class FrontmatterTest(unittest.TestCase):
             "---\n   \n---\n",
             "---\n\n---",
             "---\r\n\t\r\n---\r\n",
+            "---\n---\nname: delegate-skill\n---\n",
+            "---\r\n---\r\nname: delegate-skill\r\n---\r\n",
             "no frontmatter",
             "# no frontmatter here\n",
             "---\nname: x\n",
