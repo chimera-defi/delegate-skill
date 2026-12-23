@@ -11,6 +11,10 @@ git clone https://github.com/chimera-defi/delegate-skill.git
 mkdir -p ~/.claude/skills
 ln -sfn "$(pwd)/delegate-skill" ~/.claude/skills/delegate-skill
 python3 delegate-skill/tests/test_skill_md.py
+cd delegate-skill
+mkdir -p ~/.claude/skills
+ln -sfn "$(pwd)" ~/.claude/skills/delegate-skill
+python3 tests/test_skill_md.py
 ```
 
 Contributor and public-repo rules live in `AGENTS.md`.
