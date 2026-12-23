@@ -84,10 +84,10 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9./])/usr/local\b|"
     r"(?<![A-Za-z0-9./])~/|"
     r"(?<![A-Za-z0-9./])~[A-Za-z_.+-][A-Za-z0-9_.+-]*(?![A-Za-z0-9_.+~-])|"
-    r"(?<![A-Za-z0-9./])~(?:$|(?=[\s\"'`\)\],;:]))|"
+    r"(?<![A-Za-z0-9./])~(?:$|(?=[^A-Za-z0-9_.+~-]))|"
     r"(?<![^\s\"'`(=])\\\\[A-Za-z0-9_.$?-]+\\|"
-    r"\$\{(?:HOME|USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)(?![A-Za-z0-9_])[^}\n]*\}|"
-    r"\$(?:HOME|USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)\b|"
+    r"\$\{(?:env:)?(?:HOME|USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)(?![A-Za-z0-9_])[^}\n]*\}|"
+    r"\$(?:env:)?(?:HOME|USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)\b|"
     r"%(?:USERPROFILE|LOCALAPPDATA|APPDATA|HOMEPATH|HOMEDRIVE)%|"
     r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
     re.IGNORECASE,
@@ -117,7 +117,7 @@ PROTOCOL_RELATIVE_URL = re.compile(
     r"(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}\.?)"
     r"(?::\d+)?"
 )
-FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*/+")
+FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*[/\\]+")
 
 
 _URL_STOP = frozenset(" \t\r\n<>\"'`")
@@ -146,10 +146,18 @@ def _url_end(text: str, end: int) -> int:
 
 
 def _mask_urls(text: str) -> str:
-    spans = []
+    matches = []
     for pattern in (URL, PROTOCOL_RELATIVE_URL):
         for match in pattern.finditer(text):
-            spans.append((match.start(), _url_end(text, match.end())))
+            matches.append((match.start(), match.end()))
+    spans = []
+    covered = 0
+    for start, end in sorted(matches, key=lambda span: (span[0], -span[1])):
+        if start < covered:
+            continue
+        end = _url_end(text, end)
+        spans.append((start, end))
+        covered = end
     for start, end in sorted(spans, reverse=True):
         text = text[:start] + " " * (end - start) + text[end:]
     return text
@@ -260,13 +268,38 @@ def _fenced_lines(text: str):
 def _command_spans(text: str) -> tuple[str, ...]:
     """Command snippets: fenced code lines and inline backtick spans with spaces."""
     spans: list[str] = []
-    for _, line, in_fence in _fenced_lines(text):
-        if in_fence:
-            stripped = line.strip()
+    pending: str | None = None
+    prev_lineno: int | None = None
+
+    def flush():
+        nonlocal pending
+        if pending is not None:
+            stripped = pending.strip()
             if stripped:
                 spans.append(stripped)
-        else:
+            pending = None
+
+    for lineno, line, in_fence in _fenced_lines(text):
+        if not in_fence:
+            flush()
+            prev_lineno = None
             spans.extend(_inline_code_spans(line))
+            continue
+        if pending is not None and prev_lineno is not None and lineno != prev_lineno + 1:
+            flush()
+        prev_lineno = lineno
+        combined = line.strip() if pending is None else pending + line
+        if not combined.strip():
+            flush()
+            continue
+        if (len(line) - len(line.rstrip("\\"))) % 2:
+            pending = combined[:-1]
+        else:
+            stripped = combined.strip()
+            if stripped:
+                spans.append(stripped)
+            pending = None
+    flush()
     return tuple(spans)
 
 
@@ -338,6 +371,8 @@ _HOST_PATH_LITERALS = (
     "\\users",
     "\\root",
     "\\etc",
+    "$env:",
+    "${env:",
 )
 
 
@@ -386,16 +421,21 @@ def find_secret_material(text: str = SKILL):
     return _find_secret_assignment(text)
 
 
-@lru_cache(maxsize=128)
-def find_host_path(text: str = SKILL):
-    text = _mask_urls(text)
-    if "://" in text:
-        text = FILE_URL_AUTHORITY.sub("/", text)
+def _search_host_path(text: str):
     lowered = text.lower()
     if not any(literal in lowered for literal in _HOST_PATH_LITERALS):
         if not _TILDE_OR_DRIVE.search(text):
             return None
     return HOST_PATH.search(text)
+
+
+@lru_cache(maxsize=128)
+def find_host_path(text: str = SKILL):
+    text = _mask_urls(text)
+    found = _search_host_path(text)
+    if found is not None or "://" not in text:
+        return found
+    return _search_host_path(FILE_URL_AUTHORITY.sub("/", text))
 
 
 class FrontmatterTest(unittest.TestCase):
@@ -598,6 +638,13 @@ class EdgeCaseTest(unittest.TestCase):
         elapsed = time.monotonic() - start
         self.assertFalse(spans)
         self.assertLess(elapsed, 2.0, f"command_spans took {elapsed:.2f}s")
+
+    def test_repeated_urls_are_masked_linearly(self):
+        text = "https://a.b/" * 4000
+        start = time.monotonic()
+        self.assertIsNone(find_host_path(text))
+        elapsed = time.monotonic() - start
+        self.assertLess(elapsed, 2.0, f"find_host_path took {elapsed:.2f}s")
 
     def test_secret_scanner_catches_prefixed_env_assignments(self):
         self.assertSecretCaught(
