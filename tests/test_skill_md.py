@@ -113,9 +113,10 @@ PROTOCOL_RELATIVE_URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.:-])//"
     + URL_USERINFO
     + r"(?:\[(?:[0-9A-Za-z:.]|" + URL_PCT + r")+\]|"
-    r"(?:\d{1,3}\.){3}\d{1,3}|localhost|"
-    r"(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}\.?)"
+    r"(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}|localhost|"
+    r"(?:\d{1,3}\.){3}\d{1,3})\.?"
     r"(?::\d+)?"
+    r"(?![A-Za-z0-9.-])"
 )
 FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*[/\\]+")
 
@@ -930,6 +931,9 @@ class EdgeCaseTest(unittest.TestCase):
             "//my_host.example.com?x=/home",
             "//[fe80::1%25eth0]/home",
             "//[fe80::1%25eth0]?x=/home",
+            "//localhost./a?next=/home",
+            "//localhost.example.com/a?next=/home",
+            "//127.0.0.1.example.com/a?next=/home",
         )
 
     def test_host_path_scanner_ignores_ipv6_and_parenthesized_url_paths(self):
