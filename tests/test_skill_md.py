@@ -373,6 +373,11 @@ _HOST_PATH_LITERALS = (
     "\\etc",
     "$env:",
     "${env:",
+    "\\opt",
+    "\\var",
+    "\\srv",
+    "\\mnt",
+    "\\private",
 )
 
 
@@ -831,6 +836,11 @@ class EdgeCaseTest(unittest.TestCase):
             "/mnt/secret",
             "/usr/local/secret",
             "/private/secret",
+            "\\opt\\secret",
+            "\\var\\lib\\secret",
+            "\\srv\\secret",
+            "\\mnt\\secret",
+            "\\private\\secret",
             "~root",
         )
 
