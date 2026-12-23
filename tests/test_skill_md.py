@@ -1057,6 +1057,19 @@ class PublicRepoHygieneTest(unittest.TestCase):
                 self.assertIsNone(
                     find_secret_material(text), f"secret material found in {name}"
                 )
+        self.assertIsNone(re.search(r"AIza[0-9A-Za-z_-]{10,}", SKILL))
+        self.assertIsNone(re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", SKILL))
+        self.assertIsNone(re.search(r"(?i)\b(api[_-]?key|token|password)\s*[:=]\s*\S", SKILL))
+
+    def test_no_plan_prices_or_credit_balances(self):
+        self.assertIsNone(
+            re.search(r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balances?\b", SKILL),
+            "plan price or credit balance wording found",
+        )
+
+    def test_no_other_host_paths(self):
+        for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
+            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
 
 
 class CommandSanityTest(unittest.TestCase):
