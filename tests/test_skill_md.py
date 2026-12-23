@@ -83,6 +83,7 @@ HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9./\\])[/\\]+(?:home|Users|root|etc|opt|var|srv|mnt|private)\b|"
     r"(?<![A-Za-z0-9./])[/\\]usr[/\\]local\b|"
     r"(?<![A-Za-z0-9./])~/|"
+    r"(?<![A-Za-z0-9./])~[0-9][A-Za-z0-9_.+-]*/|"
     r"(?<![A-Za-z0-9./])~[A-Za-z_.+-][A-Za-z0-9_.+-]*(?![A-Za-z0-9_.+~-])|"
     r"(?<![A-Za-z0-9./])~(?:$|(?=[^A-Za-z0-9_.+~-]))|"
     r"(?<![^\s\"'`(=])\\\\[A-Za-z0-9_.$?-]+\\|"
@@ -515,6 +516,10 @@ class FrontmatterTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             frontmatter(huge)
 
+    def test_frontmatter_accepts_closing_fence_at_eof(self):
+        fm = frontmatter("---\nname: delegate-skill\n---")
+        self.assertIn("name: delegate-skill", fm)
+
 
 class EdgeCaseTest(unittest.TestCase):
     def assertSecretCaught(self, *samples):
@@ -775,6 +780,10 @@ class EdgeCaseTest(unittest.TestCase):
             "'password': 'hunter2'",
             "aws.secret.access.key=abc123",
             "token.value=abc",
+            "api.key=abc123",
+            "private.key=abc",
+            "access.key.id=abc123",
+            "client.secret=abc",
             "`api_key`: abc123",
             "os.environ['API_KEY']='abc'",
             'os.environ["API_KEY"] = "abc"',
@@ -794,6 +803,7 @@ class EdgeCaseTest(unittest.TestCase):
             "~/secrets/key",
             "~/.claude/skills",
             "~/.ssh/id_ed25519",
+            "~123/notes",
             "/etc/",
             "~user+tag/dir",
             "$HOME/.config/x",
@@ -818,7 +828,11 @@ class EdgeCaseTest(unittest.TestCase):
             "ls ~root",
             "cat ~alice",
             "ls ~john.doe",
+            "ls ~john+tag/project",
+            "ls ~+/project",
             "ls ~",
+            "ls ~john+tag/project",
+            "ls ~+/project",
             "//home/user",
             "\\\\server\\share\\file",
             "\\\\?\\UNC\\server\\share",
@@ -863,6 +877,7 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com:8080/home/page",
             "https://home.example.com/x",
             "https://example.com/a?x=~/y",
+            "https://example.com/~user/page",
             "https://example.com/a?next=/etc/passwd",
             "https://example.com/home?next=/etc/passwd",
             "https://example.com/~user/page",
@@ -910,6 +925,9 @@ class EdgeCaseTest(unittest.TestCase):
             "//example.com?next=/home",
             "//example.com:8080?next=/etc/passwd",
             "//example.com#/home",
+            "//example.com:8080/a?next=/etc/passwd",
+            "//example.com?next=/etc/passwd",
+            "//example.com#x=~/y",
             "//[2001:db8::1]/home/page",
             "//user:pass@example.com?x=/home",
             "//user@example.com/home/page",
@@ -939,6 +957,8 @@ class EdgeCaseTest(unittest.TestCase):
     def test_host_path_scanner_ignores_ipv6_and_parenthesized_url_paths(self):
         self.assertHostPathIgnored(
             "https://[2001:db8::1]/home/page",
+            "https://[::1]/home/x",
+            "https://example.com/a(b)/home",
             "http://[::1]/etc/passwd",
             "https://user@[2001:db8::1]:8080/Users/x",
             "https://en.wikipedia.org/wiki/Python_(programming_language)/home",
@@ -982,6 +1002,42 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertIn(
             "Agent", listed, "SKILL.md routes to the Agent tool but does not allow it"
         )
+
+    def test_fenced_code_commands_are_scanned(self):
+        text = "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n"
+        spans = command_spans(text)
+        self.assertTrue(any("--effort" in s for s in spans))
+        self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
+
+    def test_unclosed_fence_content_is_still_scanned(self):
+        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
+        self.assertIn("codex-slot exec --effort high", spans)
+
+    def test_unclosed_fence_is_still_scanned(self):
+        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
+        self.assertTrue(any("--effort" in s for s in spans))
+
+    def test_secret_scanner_catches_spaced_api_key(self):
+        self.assertIsNotNone(find_secret_material("API key: abc123"))
+
+    def test_host_path_scanner_catches_home_variants_and_windows_slashes(self):
+        for sample in (
+            "${HOME}/.config/x",
+            "%USERPROFILE%\\secrets",
+            "%appdata%\\token",
+            "C:/Users/x",
+            "/etc/passwd",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_ignores_urls(self):
+        self.assertIsNone(find_host_path("https://chimericlabs.xyz/dispatchbench/"))
+
+    def test_missing_frontmatter_is_rejected(self):
+        with self.assertRaises(AssertionError):
+            frontmatter("# no frontmatter here\n")
 
 
 class ContractTest(unittest.TestCase):
@@ -1045,6 +1101,15 @@ class PublicRepoHygieneTest(unittest.TestCase):
                 self.assertIsNone(
                     find_secret_material(text), f"secret material found in {name}"
                 )
+        self.assertIsNone(re.search(r"AIza[0-9A-Za-z_-]{10,}", SKILL))
+        self.assertIsNone(re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", SKILL))
+        self.assertIsNone(re.search(r"(?i)\b(api[_-]?key|token|password)\s*[:=]\s*\S", SKILL))
+
+    def test_no_plan_prices_or_credit_balances(self):
+        self.assertIsNone(
+            re.search(r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balances?\b", SKILL),
+            "plan price or credit balance wording found",
+        )
 
 
 class CommandSanityTest(unittest.TestCase):

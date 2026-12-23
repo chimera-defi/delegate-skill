@@ -1,0 +1,241 @@
+branch	sha	class	evidence
+chore/codex-slot-exec	d96e51e0be0dde55ddf90740856c56ae7f57f0d1	in-main	ancestor of master bf9d77d9
+docs/agy-model-ids	311f9c36f2f9bcc937c8ee2ccc64217cd20a4d5e	in-main	ancestor of master bf9d77d9
+docs/astra-effort-1214	c170dbe19168b6df27e5fa77ae276532213b02bd	in-main	ancestor of master bf9d77d9
+docs/neon-advisor	384623ba6074a284e35a94913ea6831ccb712fbb	in-main	ancestor of master bf9d77d9
+docs/neon-quota-row-1214	a2a5033b463203a253e1b92e953e40edfd9948e0	in-main	ancestor of master bf9d77d9
+docs/review-row-1214	662577ce8cb3d4da28207dcda36daf0248972e17	in-main	ancestor of master bf9d77d9
+docs/scans-to-haiku	e4db46dbcf693df77909a79805b2f2945a5376b5	in-main	ancestor of master bf9d77d9
+duet/pass-consolidate-delegate-skill-1218	5a95cbaf48cb45d0d3c839fbdeb11fe2c78ce95f	in-main	ancestor of master bf9d77d9
+duet/rbq-delegate-skill-1218	d15275d7795606f69a47dd4241cb81334a70c6be	in-main	ancestor of master bf9d77d9
+duet/rv-delegate-skill-1218c	2e64a9ec0995585f2e2c6d1839c65b18a4397e95	in-main	ancestor of master bf9d77d9
+keep/devin-lane-edit-1216	8a2a764f461409e7dccd7ee03228424972f6302f	held	keep/ prefix; own tests fail (4 failures)
+land/delegate-skill-1215	ec39e1ee0d81a66928d13ff9fafb037c32376ccb	in-main	ancestor of master bf9d77d9
+land/delegate-skill-1217	ec39e1ee0d81a66928d13ff9fafb037c32376ccb	in-main	ancestor of master bf9d77d9
+land/delegate-skill-1220	ec39e1ee0d81a66928d13ff9fafb037c32376ccb	in-main	ancestor of master bf9d77d9
+land/delegate-skill-1221	ec39e1ee0d81a66928d13ff9fafb037c32376ccb	in-main	ancestor of master bf9d77d9
+land/delegate-skill-1223012811936	ec39e1ee0d81a66928d13ff9fafb037c32376ccb	in-main	ancestor of master bf9d77d9
+land/docs-1215	1b9f86fd4a0b40319d1f2c87b8fca0452c1c72ac	in-main	ancestor of master bf9d77d9
+land/docs2-1215	672bb96ab2a140369b689b615d665c692b7250fe	in-main	ancestor of master bf9d77d9
+land/ds-edge-1215	bcaf36746728fbdbd6f02a3a81ec266d9afb9a8a	in-main	ancestor of master bf9d77d9
+land/gaps-delegate-skill-1215	7a1dc98f2e8285319b719ed3faebe2971fd52ad1	in-main	ancestor of master bf9d77d9
+land/perf-1215	0e06a891c1192ccc621e3e6a6cbf8bfdff4ffd8a	in-main	ancestor of master bf9d77d9
+land/stack-1215	144c1048480a3e05641b325e71dc0e2db6d93b13	in-main	ancestor of master bf9d77d9
+land/tests2-1215	405855d18e813afdd0a2492ad6c4d64779d47dc9	in-main	ancestor of master bf9d77d9
+lane/audit-delegate-skill-cont-swarm	d13d1a3cd76d1d3a1fad83986f4c8dfa76a02bc0	in-main	ancestor of master bf9d77d9
+lane/audit-delegate-skill-cont-train	d13d1a3cd76d1d3a1fad83986f4c8dfa76a02bc0	in-main	ancestor of master bf9d77d9
+lane/audit-delegate-skill-r2-swarm	2232537c893a6a83167b40940ec1d5783cb30171	in-main	ancestor of master bf9d77d9
+lane/audit-delegate-skill-t12170-swarm	6487f42a96557a0b0a77241a925cef99eb12b09e	in-main	ancestor of master bf9d77d9
+lane/backlog-542-1220-swarm	3ae2b5dc67211aa753e8a34f471fd010c039d628	in-main	ancestor of master bf9d77d9
+lane/bugs-delegate-skill-swarm	3bf373623d5931d4f932f0109e45f8a2c2c1829e	in-main	ancestor of master bf9d77d9
+lane/bundle-delegate-skill-1218-swarm	921347d2c2479c393b5862b7573f1462b4b3eb1b	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/clean-delegate-skill-swarm	eda8e1661bece79112cf590a24c48cc8e5390787	in-main	ancestor of master bf9d77d9
+lane/cover-delegate-skill-swarm	c1f6c55619eb50a3386e2a270d2702d0c52a945b	in-main	ancestor of master bf9d77d9
+lane/delegate-routing-doc-1221-swarm	dc0d013b16d4201fabc1fa0396292b86f5b137d2	UNSURE	cannot go green when merged: FAILED (failures=7)
+lane/delegate-routing-doc-1221-train	905d45c1fdd751b26842a180ceaac74a761faf54	UNSURE	cannot go green when merged: FAILED (failures=6)
+lane/docs-delegate-skill-r3-swarm	ff508c216bb04c5227abbd78ceb003fd4ca34527	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/docs-delegate-skill-swarm	2bdb37589ad1980533f89f66967e206816fe9441	in-main	ancestor of master bf9d77d9
+lane/docs-delegate-skill-t12170-swarm	684039329f16e760b1c9debcec9f2391320b3db9	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/docs2-delegate-skill-swarm	d3ef06344a655f2174fcbbcb0904a4f3cdec752d	in-main	ancestor of master bf9d77d9
+lane/dsk-redact-parens-1222-swarm	d310e72a5434d8f8b394602fad7cdf7b5ddeab12	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/dsk-redact-parens-1222-train	540d7bca8de08ca0aeaa3dedef9dc686a4eda838	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/dsk-skill-test-scan-1222-swarm	3ae2b5dc67211aa753e8a34f471fd010c039d628	in-main	ancestor of master bf9d77d9
+lane/dsk-skill-test-scan-1222-train	9dad5a13463e635a37bb6e4fdd73c0e32abe7d7a	in-main	git cherry master: no + lines
+lane/edge-delegate-skill-r3-swarm	0d9e9cb014d5b3c5b5303ec4f6f3050c647657d1	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/edge-delegate-skill-swarm	858f17bf1ad1bc544d351e930ada2934f2ffd976	in-main	ancestor of master bf9d77d9
+lane/edge-delegate-skill-t12170-swarm	f9acbaabdb29aaba252339e0498d86ad6eacbe9d	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/fix-delegate-skill-churn-1215-swarm	6f947b99d32925fd9b3d5e5233c35334af27bd4c	in-main	ancestor of master bf9d77d9
+lane/gap542-delegate-routing-1218-retry-swarm	4c180d5d4fdeaf539425545dc812ab003a23565f	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/gap542-delegate-routing-1218-retry-train	60f80ebd2a7faa2791b38bbd43f6c29a760feb7a	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/gap542-delegate-routing-1218-train	4c180d5d4fdeaf539425545dc812ab003a23565f	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/gaps-delegate-skill-r2-cont-cont-swarm	b5b4b3669c7f98826eb7a6f2886e4ca7ebb6f5e5	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/gaps-delegate-skill-r2-cont-swarm	1ffe0bc2829ddc5a6176b2a909617df635f83139	in-main	ancestor of master bf9d77d9
+lane/gaps-delegate-skill-r2-swarm	3c29be1e8b4578afc968c47d113e2cadf901613f	in-main	ancestor of master bf9d77d9
+lane/gaps-delegate-skill-swarm	7963d3cb82aa7572791179e0dc4b801ad54a830f	in-main	ancestor of master bf9d77d9
+lane/gaps-delegate-skill-t12170-swarm	e3daf953407190f711de6a69966a02863764c74f	in-main	ancestor of master bf9d77d9
+lane/hunt-delegate-skill-20261221-swarm	eed11fab4c2849dd240af7c3c2993ccc8abf87d0	in-main	ancestor of master bf9d77d9
+lane/hunt-delegate-skill-20261221-train	eed11fab4c2849dd240af7c3c2993ccc8abf87d0	in-main	ancestor of master bf9d77d9
+lane/hunt-delegate-skill-r2-cont-cont-swarm	8ff1cd29c320ea3f3910a06c2b99755c72bd43c1	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/hunt-delegate-skill-r2-cont-swarm	8611ab63dafb21e4bb6d3f22c218484e18918e27	in-main	ancestor of master bf9d77d9
+lane/hunt-delegate-skill-r2-swarm	35cef9f970b1e7328fad6b88d990b3b7f142c9a1	in-main	ancestor of master bf9d77d9
+lane/hunt-delegate-skill-r3-rs	46ea2c1369c6f3892d1ce42f1daad13eb226cef4	in-main	git cherry master: no + lines
+lane/hunt-delegate-skill-r3-swarm	46ea2c1369c6f3892d1ce42f1daad13eb226cef4	in-main	git cherry master: no + lines
+lane/hunt-delegate-skill-t12170-swarm	e1e579b4711c8810dba3066b4fc0d3a745fddba8	in-main	ancestor of master bf9d77d9
+lane/hunt-delegate-skill-t122223-swarm	2152cd0498fa370ceff238b2691e0c589f6ea9b0	UNSURE	merge failed: Staged 'tests/test_skill_md.py' using previous resolution.
+lane/hunt-delegate-skill-t122223-train	2152cd0498fa370ceff238b2691e0c589f6ea9b0	copy-of:lane/hunt-delegate-skill-t122223-swarm	identical tree 9cffb7b0ee52 to lane/hunt-delegate-skill-t122223-swarm (2152cd04)
+lane/land-delegate-skill-1215-swarm	06d675bb6dc20af22b35499c6b2277292a9dedf3	in-main	ancestor of master bf9d77d9
+lane/land-delegate-skill-1220-swarm	f6fea8b0ce22e6383f281e1f9a153f456260b80c	in-main	ancestor of master bf9d77d9
+lane/land-delegate-skill-12221126-cont-swarm	444c2837942b1b715b03890b5109e7a1dd7a2ee7	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/land-delegate-skill-12221126-swarm	3ae2b5dc67211aa753e8a34f471fd010c039d628	in-main	ancestor of master bf9d77d9
+lane/land-delegate-skill-12221126-train	444c2837942b1b715b03890b5109e7a1dd7a2ee7	copy-of:lane/land-delegate-skill-12221126-cont-swarm	identical tree 872fd490108f to lane/land-delegate-skill-12221126-cont-swarm (444c2837)
+lane/land-delegate-skill-12221502-merge-swarm	d8dc5d6c0b603e1c3a96af70a2a715a4d08980b4	in-main	ancestor of master bf9d77d9
+lane/land-delegate-skill-12221502-retry-swarm	db76cc7a5f53601e69f4288f8ac389693a3d241e	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/land-delegate-skill-12221640-retry-swarm	39d7986de6702b7b5ced097bfe15337299771bef	report-only	changes only: land-report-12221640-retry.txt
+lane/land-delegate-skill-12221640-train	a787ad4190f79dc9e6899897c890b7c83c0ab252	report-only	changes only: land-report-12221640-retry.txt
+lane/land-delegate-skill-12222201-swarm	b6447ca606b0432b936c382f437dd55904cd4a01	report-only	changes only: land-report-12222201.txt
+lane/land-delegate-skill-12222201-train	908f1a21f7baf83c174bb29cebd98201da9166f8	report-only	changes only: land-report-12222201.txt
+lane/land-fresh-delegate-skill-1221-swarm	80410d0aa58e53447236e7b00962050e3ea7e4ea	UNSURE	cannot go green when merged: FAILED (failures=6)
+lane/land-fresh-delegate-skill-1221-train	80410d0aa58e53447236e7b00962050e3ea7e4ea	copy-of:lane/land-fresh-delegate-skill-1221-swarm	identical tree 33d034a254a3 to lane/land-fresh-delegate-skill-1221-swarm (80410d0a)
+lane/land-rebase-delegate-skill-1217-cont-swarm	5f823a8f14880514503ba8cb6f6d8fd98f3063ac	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/land-rebase-delegate-skill-1217-swarm	909c0583ac42162ef6e01dcb1b842b656d2aaf14	in-main	ancestor of master bf9d77d9
+lane/land-rebase2-delegate-skill-1218-swarm	244436e8eadc21c24f9af6198c09c5e11559de97	in-main	ancestor of master bf9d77d9
+lane/lint-delegate-skill-swarm	d326f7b3cf287350b79800e5d152a34d27fb27e9	in-main	ancestor of master bf9d77d9
+lane/lp-11-1220-cont-swarm	d5dedd5c71999c5af603afdfa03c493e9b99276b	in-main	ancestor of master bf9d77d9
+lane/lp-11-1220-cont-train	b84219586ceb76c3969af5c787e63566029c7a17	in-main	ancestor of master bf9d77d9
+lane/pass-deslop-delegate-skill-1218-cont-swarm	918a7d4bce4c40324a8dabfd8c1e06190147ab85	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/pass-deslop-delegate-skill-1218-swarm	6fa8b85456c51c800fd3139979d781f89008b57e	in-main	ancestor of master bf9d77d9
+lane/pass-deslop-delegate-skill-1218-train	6fa8b85456c51c800fd3139979d781f89008b57e	in-main	ancestor of master bf9d77d9
+lane/pass-review-delegate-skill-1218-swarm	c08652be28d9ff1d641a6830f4675e0714cab42f	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/pass-review2-delegate-skill-1218-swarm	284169ce3a39af59bbdca7808b7958f31e237111	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/pass-testgap-delegate-skill-1218-swarm	a605611b122888fd7f96e82307071dfeff69c498	in-main	git cherry master: no + lines
+lane/perf-delegate-skill-r3-swarm	5cce49504cfa29979bf43aafc438410d4dca3fb9	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/perf-delegate-skill-swarm	e1165139058078e8cdeec8f1d777e75fe4013f76	in-main	ancestor of master bf9d77d9
+lane/perf-delegate-skill-t12170-swarm	70da55dff6782a014cfc93c63146edcc721b777d	in-main	ancestor of master bf9d77d9
+lane/pr-ds542-1222-swarm	f0699e74c702e1a966a6b4b3edd720b068949541	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rb-delegate-skill-hunt-delegate-skill-r3-swarm	3056723e00c14fa11a83e22d94853f3eddbec7fa	in-main	ancestor of master bf9d77d9
+lane/rb-delegate-skill-rebase-delegate-audit-hunt-1216-cont-swarm	97d9f12dfb8e1acb592a70c60496c10cb773298f	LAND	merged clean into lane/sweeph-delegate-skill-1223-swarm at 70e13aed
+lane/rb-delegate-skill-rebase-delegate-audit-hunt-1216-swarm	97d9f12dfb8e1acb592a70c60496c10cb773298f	copy-of:lane/rb-delegate-skill-rebase-delegate-audit-hunt-1216-cont-swarm	identical tree 3853bdf9e1da to lane/rb-delegate-skill-rebase-delegate-audit-hunt-1216-cont-swarm (97d9f12d)
+lane/rb-edge-delegate-skill-r3-1218-swarm	c3d536ab15efa86279bac294e269ae4a0b51ece3	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/rb-land-delegate-skill-hunt-delegate-skill-t122223-ec39e1ee-swarm	dfc9bcfef1fb12ddb24ebe95c84c6604a6fa7165	in-main	git cherry master: no + lines
+lane/rb2-edge-deleg-t12170-1218-swarm	d76737e50c77cf95c8338c5a89ad760e810d84f9	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/rb2-gaps-deleg-1218-swarm	da9f23ef26fc3a6b7dbce624959437d685618623	LAND	merged conflict-resolved into lane/sweeph-delegate-skill-1223-swarm at f292b3de
+lane/rb2-hunt-deleg-1218-swarm	a69d24c5365075b7edbb8ad41713d04083bb5da2	LAND	merged clean into lane/sweeph-delegate-skill-1223-swarm at 3cd694cf
+lane/rb2-slim-deleg-r3-1218-swarm	e06a3d6b6d1ecc937c547e32fd9930485bc3b794	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rb4-bundle-1218-swarm	1fa8932651723976ff8c651bee66a1f38fef4e46	in-main	ancestor of master bf9d77d9
+lane/rb4-bundle-swarm	d221bb748e6e3d7df8eff7b5bd687f415eaf2945	in-main	ancestor of master bf9d77d9
+lane/rb5-deslop-delegate-skill-1218-swarm	350ff3c86a92df54506a41e775a782192782383a	in-main	ancestor of master bf9d77d9
+lane/rb5-ds-swarm	d221bb748e6e3d7df8eff7b5bd687f415eaf2945	in-main	ancestor of master bf9d77d9
+lane/rbb-delegate-skill-009020-swarm	94dc6272321db500102c1bcb8deff47a68ab5385	in-main	git cherry master: no + lines
+lane/rbb-delegate-skill-1-32494-swarm	c3843fe7a4e3cf8a6caa282d564e7f085a1a9630	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/rbb-delegate-skill-1-32494-train	93192da702c99f1eb620eb3586959793a2de6f09	in-main	ancestor of master bf9d77d9
+lane/rbb-delegate-skill-1-35707-swarm	d221bb748e6e3d7df8eff7b5bd687f415eaf2945	in-main	ancestor of master bf9d77d9
+lane/rbb-delegate-skill-400b4a-swarm	6acf3d27c752d2c7de0b462ecea4c6c750f1a25d	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rbb-delegate-skill-400b4a-train	a6b86fa0bd62aadf767eedd00799d57177f82fe5	in-main	ancestor of master bf9d77d9
+lane/rbb-delegate-skill-5f6f4c-cont-swarm	17671e9efd2787f613a297263d97eb5332c723ce	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rbb-delegate-skill-5f6f4c-swarm	2232537c893a6a83167b40940ec1d5783cb30171	in-main	ancestor of master bf9d77d9
+lane/rbb-delegate-skill-5f6f4c-train	3133ae4d4f6bf98d7e6baa5bc61b82acbbbc462d	in-main	ancestor of master bf9d77d9
+lane/rbb-delegate-skill-8fc5d1-swarm	d3beaa978b6255ad612767f614eb84b3739b398d	report-only	changes only: queue-merged/INDEX.tsv
+lane/rbq-audit-delegate-skill-r2-1218-swarm	2f9989cbe968af6e464ff6c0478044df022532d7	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rbq-audit-delegate-skill-r2-swarm	d221bb748e6e3d7df8eff7b5bd687f415eaf2945	in-main	ancestor of master bf9d77d9
+lane/rbq-edge-delegate-skill-r3-swarm	d221bb748e6e3d7df8eff7b5bd687f415eaf2945	in-main	ancestor of master bf9d77d9
+lane/rebase-delegate-audit-hunt-1216-rs	97d9f12dfb8e1acb592a70c60496c10cb773298f	copy-of:lane/rb-delegate-skill-rebase-delegate-audit-hunt-1216-cont-swarm	identical tree 3853bdf9e1da to lane/rb-delegate-skill-rebase-delegate-audit-hunt-1216-cont-swarm (97d9f12d)
+lane/rebase-delegate-audit-hunt-1216-swarm	b34824f1cfb5306b049a0e7e5f921a00aad06118	LAND	merged clean into lane/sweeph-delegate-skill-1223-swarm at ce58eb6c
+lane/rebase-delegate-edge-1217-swarm	d221bb748e6e3d7df8eff7b5bd687f415eaf2945	in-main	ancestor of master bf9d77d9
+lane/rebase-delegate-sec-1217-swarm	d221bb748e6e3d7df8eff7b5bd687f415eaf2945	in-main	ancestor of master bf9d77d9
+lane/rebase-delegate-slim-r3-1217-swarm	d221bb748e6e3d7df8eff7b5bd687f415eaf2945	in-main	ancestor of master bf9d77d9
+lane/reconcile-delegate-skill-1222-swarm	b703345c248fbe1c87721d981cb23ea65a7c571a	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/reconcile2-delegate-skill-1222-swarm	74c3b2abf56b071e0a8ce28e78d5d721745a25a9	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/reconcile2-delegate-skill-1222-train	74c3b2abf56b071e0a8ce28e78d5d721745a25a9	copy-of:lane/reconcile2-delegate-skill-1222-swarm	identical tree 5d091792ea2c to lane/reconcile2-delegate-skill-1222-swarm (74c3b2ab)
+lane/res-backlog-542-1220-swarm	31b8b7e3b04634df4b2b936f8e9c8c3ea2361fa6	UNSURE	cannot go green when merged: FAILED (failures=6)
+lane/res-deleg-1221-again-swarm	ef42736a70921288551c30a46a6b7c7b431c3086	copy-of:lane/land-fresh-delegate-skill-1221-swarm	identical tree 33d034a254a3 to lane/land-fresh-delegate-skill-1221-swarm (80410d0a)
+lane/res-deleg-1221-swarm	ae0fbc0a5b865261f21d55910f5d7854c3f6be55	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/res-delegate-routing-doc-1221-swarm	905d45c1fdd751b26842a180ceaac74a761faf54	copy-of:lane/delegate-routing-doc-1221-train	identical tree f77ee0da3ce0 to lane/delegate-routing-doc-1221-train (905d45c1)
+lane/res-dsk-redact-parens-1222-swarm	540d7bca8de08ca0aeaa3dedef9dc686a4eda838	copy-of:lane/dsk-redact-parens-1222-train	identical tree cc3cba0a4741 to lane/dsk-redact-parens-1222-train (540d7bca)
+lane/res-hunt-delegate-skill-t122223-swarm	cec15e0cbfb656cad82ac5e24baeef887d85b666	in-main	git merge-tree(master,branch) leaves master tree unchanged
+lane/res-land-delegate-skill-12222201-swarm	5543f4dcb552959be04094f38b6babc61777e93e	copy-of:lane/land-delegate-skill-12222201-train	identical tree 1e1aafefdeef to lane/land-delegate-skill-12222201-train (908f1a21)
+lane/res-land-fresh-delegate-skill-1221-swarm	6d0935f2ff2f719fdcb96e3713e1acfd09eb436a	copy-of:lane/land-fresh-delegate-skill-1221-swarm	identical tree 33d034a254a3 to lane/land-fresh-delegate-skill-1221-swarm (80410d0a)
+lane/res-pass-deslop-delegate-skill-1218-swarm	6fa8b85456c51c800fd3139979d781f89008b57e	in-main	ancestor of master bf9d77d9
+lane/res-rbb-delegate-skill-1-32494-swarm	93192da702c99f1eb620eb3586959793a2de6f09	in-main	ancestor of master bf9d77d9
+lane/res-rbb-delegate-skill-400b4a-swarm	a6b86fa0bd62aadf767eedd00799d57177f82fe5	in-main	ancestor of master bf9d77d9
+lane/res-rbb-delegate-skill-5f6f4c-swarm	3133ae4d4f6bf98d7e6baa5bc61b82acbbbc462d	in-main	ancestor of master bf9d77d9
+lane/res-reconcile2-delegate-skill-1222-swarm	5c89de7b17da6ed12ddfb6a418a68df2b694426a	copy-of:lane/reconcile2-delegate-skill-1222-swarm	identical tree 5d091792ea2c to lane/reconcile2-delegate-skill-1222-swarm (74c3b2ab)
+lane/res-slim-delegate-skill-cont-swarm	0de9d44f7a833d27978461854453fe9bb6676781	in-main	ancestor of master bf9d77d9
+lane/res-ul-delegate-skill-1a-1221-swarm	9e4c737133edc196c3ca9adef18583ca748679dc	copy-of:lane/ul-delegate-skill-1a-1221-swarm	identical tree de0b15268fd9 to lane/ul-delegate-skill-1a-1221-swarm (33f0a0e9)
+lane/res-ul-delegate-skill-2a-1221-swarm	390d24b38dcaafb92de621cfc01ddb4b992a8484	copy-of:lane/ul-delegate-skill-2a-1221-swarm	identical tree cb11e6839828 to lane/ul-delegate-skill-2a-1221-swarm (b3748c89)
+lane/res-ul-delegate-skill-3a-1221-swarm	1510a2374a76ac900a52b926a6536c7a13def1df	copy-of:lane/ul-delegate-skill-3a-1221-swarm	identical tree 11646ffa40b5 to lane/ul-delegate-skill-3a-1221-swarm (0f6590e2)
+lane/res-ul-delegate-skill-3b-1221-swarm	f26d91c97fb1c6c56f53d9c18cdaceffe1a9e9ff	copy-of:lane/ul-delegate-skill-3b-1221-swarm	identical tree 0d1638b7de7e to lane/ul-delegate-skill-3b-1221-swarm (5184ff33)
+lane/res-ul-delegate-skill-4a-1221-swarm	cf1e8c4e9ed6da0f31fbce76f098fda60e2ec22f	copy-of:lane/ul-delegate-skill-4a-1221-swarm	identical tree 5e3cf90c6611 to lane/ul-delegate-skill-4a-1221-swarm (b0130290)
+lane/res-ul-delegate-skill-4b-1221-swarm	a355144e7c956e6225252d6f399b7d327ded0a16	copy-of:lane/ul-delegate-skill-4b-1221-swarm	identical tree 0c1449e4d411 to lane/ul-delegate-skill-4b-1221-swarm (a4a6d312)
+lane/res-ul-delegate-skill-5a-1221-swarm	be4ed013adc1dc3aecd243baaa5944b55a4e9dcc	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/res-ul-delegate-skill-5b-1221-swarm	a7c17c808c0ea3b2315cbd22da1c06cd9119183d	copy-of:lane/ul-delegate-skill-5b-1221-swarm	identical tree 492b7ee364ed to lane/ul-delegate-skill-5b-1221-swarm (645094c1)
+lane/res-ul-delegate-skill-6a-1221-swarm	645497828f1c8002aef81fd46a17403d214888e7	copy-of:lane/ul-delegate-skill-6a-1221-swarm	identical tree e683f4cb110f to lane/ul-delegate-skill-6a-1221-swarm (152c3601)
+lane/rv-audit-delegate-skill-t12170-swarm	bdf160c130a999ab0be6c6e3a8e06ba6d4dd49cc	LAND	merged conflict-resolved into lane/sweeph-delegate-skill-1223-swarm at 8586b4b0
+lane/rv-clean-delegate-skill-swarm	b6aa37269779b9d369b06aa28d4ad7de7f8fca62	LAND	merged conflict-resolved into lane/sweeph-delegate-skill-1223-swarm at b2f72f76
+lane/rv-cover-delegate-skill-swarm	9814d9cf0f7b2d320ad572edf4138b9d8d0b04ac	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-dsk-redact-parens-1222-swarm	0a25dde753c0756e9d2a34045aae8054fb74951b	report-only	changes only: review.md
+lane/rv-dsk-skill-test-scan-1222-swarm	6c08b08beff2caf4195ab2bbc27a2c0e9f628196	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-fix-delegate-skill-churn-1215-swarm	2212390d10572d7a366adb9a6b43185a36cada3d	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/rv-gap542-delegate-routing-1218-retry-swarm	e1321fd530e4b5a355f4e42e59c869e12d2c17eb	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/rv-gaps-delegate-skill-r2-swarm	8a9205ab54ef93d32a803e2dced69a8f8799a9a9	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-hunt-delegate-skill-20261221-swarm	3e1c4ad75a76507f93a69a30dc51d7686d860c55	report-only	changes only: audit-report.md
+lane/rv-hunt-delegate-skill-r2-cont-swarm	a6b2140aaf61709f771cb78eadfe4132fa77bb44	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-hunt-delegate-skill-t122223-swarm	e0af426b161606770de1551cd38fe8b1dbeed40c	UNSURE	merge failed: Staged 'tests/test_skill_md.py' using previous resolution.
+lane/rv-land-delegate-skill-1215-swarm	2e5b9f274ad0c57dcef3e4580205bc80ce45c948	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-land-delegate-skill-1222-swarm	d67a3b04ef00fca3c857e47b6c4267368fd6a59c	report-only	changes only: review-report.md
+lane/rv-land-delegate-skill-12221640-swarm	81ae7c6995e92d6cc8c42cf23ae7e07be5cae890	report-only	changes only: land-report-12221640-retry.txt, review-report.md
+lane/rv-land-delegate-skill-12222201-swarm	06caa4a3535abb40752487276d55aec2e2802c1e	LAND	merged clean into lane/sweeph-delegate-skill-1223-swarm at fdc5a799
+lane/rv-land-fresh-delegate-skill-1221-swarm	c39baa2a795cc49eed0c3c1895fca5006e89b0df	UNSURE	cannot go green when merged: FAILED (failures=6)
+lane/rv-land-rebase-delegate-skill-1217-cont-swarm	4a7a1c5df6382e7d22309185e4ffaa908e067317	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-land-rebase2-delegate-skill-1218-swarm	a8eeed1ab94961534de2a1b47e2dc4761298c6a4	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-later-delegate-skill-1-1220-swarm	93a40c9746c58f48102856294f2578eee8acd50c	UNSURE	git cherry: no +, but merge-tree conflicts (conflicting branch is UNSURE, never in-main)
+lane/rv-perf-delegate-skill-swarm	5a1d73deae365c47b2f91aca11988bf10b4d03fa	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-rb2-edge-deleg-t12170-1218-swarm	56dd3798e1c243de0f2ceb774f1120f0d3fbfc21	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-rb2-hunt-deleg-1218-swarm	da93f15fe19275e30061a0aa8523bfc860ba5c35	LAND	merged clean into lane/sweeph-delegate-skill-1223-swarm at 777161f0
+lane/rv-rb2-slim-deleg-r3-1218-swarm	77fdf731a2d61338e672bfde7577d04079f0531c	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-rb4-bundle-swarm	abc20ee006fe25ce06e74bbb37bf5b1fb8cb92b9	LAND	merged clean into lane/sweeph-delegate-skill-1223-swarm at 12b9b49e
+lane/rv-rbb-delegate-skill-400b4a-swarm	5b348d8aae3f8a3406ba20c9e720b94818468707	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-rbq-edge-delegate-skill-r3-swarm	dfe3b7a815f642d2d5baa1365592791a01b82c9d	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-rebase-delegate-edge-1217-swarm	742c710eb35399bbfba059463bfbd1fda27cc0ec	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-reconcile-delegate-skill-1222-swarm	c0321d9ef82434cc401521fff40de0570c5c63ec	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-reconcile767-delegate-1222-swarm	d87258fc02052dec36efac275ffe28a2c1be63e4	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-sec-delegate-skill-r3-retry-swarm	2516fa7b0366a3d09241f739d778abdb8a6c17e8	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-sec-delegate-skill-swarm	c20a82d31625f2f6c191937f1b4037338e2ee020	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/rv-sec-delegate-skill-t122216-swarm	c93c6ca068c605621a05f322530667c66e0c3aea	in-main	git cherry master: no + lines
+lane/rv-sweepland-delegate-skill-1223-swarm	6211d00807d3eb8537c7deb0ea98fb827eca4ed4	report-only	changes only: reports/LANDING_LEDGER_1223.tsv, reports/REVIEW_LANDING_LEDGER_1223.md
+lane/rv-tests-delegate-skill-swarm	7e2bb012ef27c45cfe16efa49d06f199128138a4	LAND	merged conflict-resolved into lane/sweeph-delegate-skill-1223-swarm at b8ed0cd1
+lane/rv2-gaps-delegate-skill-swarm	1611fdbde3f264a5b04d7f5580ee8be4e38ef1cf	UNSURE	cannot go green when merged: FAILED (failures=4)
+lane/sec-delegate-skill-r2-swarm	7c7a0da96857330718148adb66348014acbd988e	in-main	ancestor of master bf9d77d9
+lane/sec-delegate-skill-r2-train	7c7a0da96857330718148adb66348014acbd988e	in-main	ancestor of master bf9d77d9
+lane/sec-delegate-skill-r3-retry-swarm	16669844552c7aa7f1f291c3fa3985c070360671	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/sec-delegate-skill-swarm	61e1f3384b7b91ab45373dcdd66c6ab4627ab5d5	in-main	ancestor of master bf9d77d9
+lane/sec-delegate-skill-t12170-swarm	63525f3ab3717f193c2abb8491385de9a598bcc9	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/sec-delegate-skill-t122216-swarm	d5876fc3a90a48e22d2536dcd63adb9cfc79e693	in-main	ancestor of master bf9d77d9
+lane/sec-delegate-skill-t122216-train	da3d203e1cd9b797faa36cc66179560568fe87b7	in-main	ancestor of master bf9d77d9
+lane/slim-delegate-skill-cont-swarm	0de9d44f7a833d27978461854453fe9bb6676781	in-main	ancestor of master bf9d77d9
+lane/slim-delegate-skill-cont-train	0de9d44f7a833d27978461854453fe9bb6676781	in-main	ancestor of master bf9d77d9
+lane/slim-delegate-skill-r3-swarm	0fb20415e6610acf1dd1f8216c11cd500e0fd0f9	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/slim-delegate-skill-t12170-swarm	7ec5cdf64ea701c6420ebc673b77f1cfe7ec1527	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/sweeph-delegate-skill-1223-swarm	fdc5a7992da48bbbd5979569736b801a36202968	LAND	landing branch produced by this run: 14 LAND merges, 80 tests OK
+lane/sweepland-delegate-skill-1223-swarm	ca346f4b015e0cf559c693df22a649082179fd1e	report-only	changes only: reports/LANDING_LEDGER_1223.tsv
+lane/sweepland-delegate-skill-1223-train	ca346f4b015e0cf559c693df22a649082179fd1e	copy-of:lane/sweepland-delegate-skill-1223-swarm	identical tree a88917c0dc91 to lane/sweepland-delegate-skill-1223-swarm (ca346f4b)
+lane/tests-delegate-skill-swarm	d8e9fdbeb03b9dce3c8533afe936e23665b5c325	in-main	ancestor of master bf9d77d9
+lane/ul-delegate-skill-1a-1221-swarm	33f0a0e958c4df2dcdf92c5bd2588c0664574e0d	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/ul-delegate-skill-1a-1221-train	33f0a0e958c4df2dcdf92c5bd2588c0664574e0d	copy-of:lane/ul-delegate-skill-1a-1221-swarm	identical tree de0b15268fd9 to lane/ul-delegate-skill-1a-1221-swarm (33f0a0e9)
+lane/ul-delegate-skill-2a-1221-swarm	b3748c89f398dbb658e3f0945fe02969026ecfa9	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/ul-delegate-skill-2a-1221-train	b3748c89f398dbb658e3f0945fe02969026ecfa9	copy-of:lane/ul-delegate-skill-2a-1221-swarm	identical tree cb11e6839828 to lane/ul-delegate-skill-2a-1221-swarm (b3748c89)
+lane/ul-delegate-skill-3a-1221-swarm	0f6590e294b72b395fda47deb4b59662b75950d8	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/ul-delegate-skill-3a-1221-train	0f6590e294b72b395fda47deb4b59662b75950d8	copy-of:lane/ul-delegate-skill-3a-1221-swarm	identical tree 11646ffa40b5 to lane/ul-delegate-skill-3a-1221-swarm (0f6590e2)
+lane/ul-delegate-skill-3b-1221-swarm	5184ff3369c656aa8145fb60c0de5a7c0021a794	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/ul-delegate-skill-3b-1221-train	5184ff3369c656aa8145fb60c0de5a7c0021a794	copy-of:lane/ul-delegate-skill-3b-1221-swarm	identical tree 0d1638b7de7e to lane/ul-delegate-skill-3b-1221-swarm (5184ff33)
+lane/ul-delegate-skill-4a-1221-swarm	b01302904d3d0356d97c034054910241902961e5	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/ul-delegate-skill-4a-1221-train	b01302904d3d0356d97c034054910241902961e5	copy-of:lane/ul-delegate-skill-4a-1221-swarm	identical tree 5e3cf90c6611 to lane/ul-delegate-skill-4a-1221-swarm (b0130290)
+lane/ul-delegate-skill-4b-1221-swarm	a4a6d312c7c38cb5587d10d21c126bf421c2c4a4	UNSURE	cannot go green when merged: FAILED (failures=7)
+lane/ul-delegate-skill-4b-1221-train	a355144e7c956e6225252d6f399b7d327ded0a16	copy-of:lane/ul-delegate-skill-4b-1221-swarm	identical tree 0c1449e4d411 to lane/ul-delegate-skill-4b-1221-swarm (a4a6d312)
+lane/ul-delegate-skill-5a-1221-swarm	a979edd619615f5aa1423755ceb07afaacbadabd	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+lane/ul-delegate-skill-5a-1221-train	a979edd619615f5aa1423755ceb07afaacbadabd	copy-of:lane/ul-delegate-skill-5a-1221-swarm	identical tree a5cf487a7943 to lane/ul-delegate-skill-5a-1221-swarm (a979edd6)
+lane/ul-delegate-skill-5b-1221-swarm	645094c1ad1998e83bd292ea7db93146bc23aa14	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/ul-delegate-skill-5b-1221-train	645094c1ad1998e83bd292ea7db93146bc23aa14	copy-of:lane/ul-delegate-skill-5b-1221-swarm	identical tree 492b7ee364ed to lane/ul-delegate-skill-5b-1221-swarm (645094c1)
+lane/ul-delegate-skill-6a-1221-swarm	152c3601bf612acb8081884238d2b737b6c2c256	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+lane/ul-delegate-skill-6a-1221-train	152c3601bf612acb8081884238d2b737b6c2c256	copy-of:lane/ul-delegate-skill-6a-1221-swarm	identical tree e683f4cb110f to lane/ul-delegate-skill-6a-1221-swarm (152c3601)
+pr/hunt-t122223	53969abcc80a0cef467fcc01aaf3317791ca5a04	in-main	ancestor of master bf9d77d9
+rb-hunt-r3-work	7709a502e5f7b74be31d6fd4a8074100bad5d6fe	in-main	git cherry master: no + lines
+real767	b0596daa1823ba8c541d3b43c746c456a3f395ef	in-main	ancestor of master bf9d77d9
+rebase-audit-hunt-1216-35707	c20b8b64c720ae69c12ef9109efc76ac56af40b1	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/delegate-review2-1218	27636fd44ac946e8826851a9b15492c60b9db7d3	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/delegate-skill-audit-r2-1217b	25850d70cfed5fcdeea08a878c53f348caead9e9	LAND	merged clean into lane/sweeph-delegate-skill-1223-swarm at d384dfdf
+rebase/delegate-skill-cont2-1218	0b0fbb154337c029c0897ab9b57e5908acbd551d	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/delegate-skill-edge-r3-1217b	dcad9cc4266cf518a5a14ebb4fd0ecb343af82ad	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/delegate-skill-edge-t12170-1217b	0210ac49c61bd3d60b5b71f8a2f02799d09e672c	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/delegate-skill-gaps-r2-cont-cont-1217b	d4e6798ead81b0bc4d4cdd92f764f0e3c1721927	LAND	merged clean into lane/sweeph-delegate-skill-1223-swarm at 5509e4bb
+rebase/delegate-skill-hunt-r2-cont-cont-1217b	6d492ade5a8b268ef80c367119593dd8711e127a	LAND	merged clean into lane/sweeph-delegate-skill-1223-swarm at e39580ad
+rebase/delegate-skill-sec-t12170-1217b	e8f6cf138b4a9fac016fa00ed0bec0bf64af44b9	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/delegate-skill-slim-t12170-1217b	2372d5da24edfe6efaa185ad3eefdef9b2116eda	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/delegate-slim-r3-1217	b56ce0e5e9f725bcaeeeb352eb50c9c6436b72a9	UNSURE	merge conflict: SKILL.md,tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/edge-1217	15f848d55bf26dfa8db10a82e109ff2f5f03f494	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/hunt-delegate-skill-r3-swarm	0f0a73c9d5872c94038922de265d7dee0bf302ad	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/pass-deslop-delegate-skill-1218-swarm	32786029b64f79cb9383ab47fd47fc4f4c0ee049	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+rebase/sec-dl-1217	bfa0b8973ce70eab3893f54fac16f99789ecda3d	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
+reconcile-767-delegate	1bccb710e75cbbceb806d8f97fa77005ff24126b	in-main	ancestor of master bf9d77d9
+swarm-routing-doc	f51425eca3b57c0d0bc980ffa9d0441d2da776ca	LAND	merged conflict-resolved into lane/sweeph-delegate-skill-1223-swarm at 1c2cbc0a
+swarm/pr-dsk-1222	929777674bb84516c727d2ed91f26f6056c1c667	in-main	ancestor of master bf9d77d9
+tmp-audit-hunt-35707	975165fc281489d6951c3fa237cf55f6cd93f0d7	UNSURE	merge conflict: tests/test_skill_md.py (duplicate/overlapping test method)
