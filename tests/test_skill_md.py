@@ -564,6 +564,11 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertIn("codex --effort high", command_spans(text))
         self.assertEqual(list(outside_fence_lines(text)), [(4, "body `x y`")])
 
+    def test_outside_fence_lines_skip_fenced_blocks(self):
+        text = "before `a b`\n```sh\necho `\n```\nafter `c d`\n"
+        lines = [line for _, line in outside_fence_lines(text)]
+        self.assertEqual(lines, ["before `a b`", "after `c d`"])
+
     def test_returned_spans_do_not_pollute_cache(self):
         first = command_spans()
         first.append("POLLUTED")
@@ -874,6 +879,7 @@ class EdgeCaseTest(unittest.TestCase):
             "https://example.com:8080/home/page",
             "https://home.example.com/x",
             "https://example.com/a?x=~/y",
+            "https://example.com/~user/page",
             "https://example.com/a?next=/etc/passwd",
             "https://example.com/home?next=/etc/passwd",
             "https://example.com/~user/page",
