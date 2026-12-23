@@ -14,4 +14,4 @@ Left: lane/sec-delegate-skill-t122216-swarm (job sec-delegate-skill-t122216) - w
   Colab LD_LIBRARY_PATH / ProxyCommand placeholders in SKILL.md.
   Branch tests pass: `python3 tests/test_skill_md.py` -> Ran 70 tests, OK. Branch kept at d5876fc.
 
-Main checkout /home/agents/workspace/delegate-skill: untouched; local master == origin/master 1adfaa1.
+Main checkout: untouched; local master == origin/master 1adfaa1.
