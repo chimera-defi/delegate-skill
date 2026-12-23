@@ -40,21 +40,6 @@ Commands per tool:
 - Devin: host Devin lane, via the launcher queue (see the host config); the old `devin-delegate` is retired.
 - Grok: `grok -p '<task>' --cwd '<worktree>' --no-subagents </dev/null`
 - Haiku: Agent tool, `model: haiku`.
-## Swarm lanes (generated)
-
-The queue swarm reads `$CRSS_HOME/routing.json` (lanes, task kinds, repo privacy tiers, quota stops); edit that file, not this block. Regenerate with `python3 <swarm>/routing_doc.py SKILL.md`.
-
-<!-- routing:begin -->
-| Kind | Lanes in order (tool/model, privacy, cap, time limit) |
-|---|---|
-| build | `deepseek` (opencode/opencode-go/deepseek-v4.1-flash, any, 12, 30 min) -> `devin` (devin/swe-2-1, any, 4, 30 min) -> `savant` (opencode/opencode/subq-savant-1.4-free, public, 2, 60 min) -> `savantgo` (opencode/opencode-go/subq-savant-1.4-free, public, 2, 60 min) -> `grok` (grok, any, 1, 30 min) |
-| review | `deepseek` (opencode/opencode-go/deepseek-v4.1-flash, any, 12, 30 min) -> `devin` (devin/swe-2-1, any, 4, 30 min) -> `savantgo` (opencode/opencode-go/subq-savant-1.4-free, public, 2, 60 min) -> `savant` (opencode/opencode/subq-savant-1.4-free, public, 2, 60 min) -> `subq` (subq, public, 2, 10 min) |
-| scan | `deepseek` (opencode/opencode-go/deepseek-v4.1-flash, any, 12, 30 min) -> `free` (opencode/opencode/deepseek-v4.1-flash-free, any, 0, 60 min) -> `hy4free` (opencode/opencode/hy4-flash-free, any, 0, 60 min) |
-| browser | `devin` (devin/swe-2-1, any, 4, 30 min) |
-| plan | `deepseek` (opencode/opencode-go/deepseek-v4.1-flash, any, 12, 30 min) -> `devin` (devin/swe-2-1, any, 4, 30 min) |
-<!-- routing:end -->
-
-## Gemini via agy
 
 Judge output, not price: a weak result is redone on a stronger lane without asking. Anything user-facing (UI, copy, API design) needs Sonnet or Opus taste, never raw Devin or Haiku.
 

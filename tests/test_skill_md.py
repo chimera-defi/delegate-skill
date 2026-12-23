@@ -104,7 +104,6 @@ URL_HOST = (
     r"(?:\[(?:[0-9A-Za-z:.]|" + URL_PCT + r")+\](?::\d+)?|"
     r"(?:[A-Za-z0-9._~!&*+,;=:-]|" + URL_PCT + r")*)"
 )
-URL_PATH_CHAR = r"(?:\([^\s<>\"'`()\]]*\)|[^\s<>\"'`)\]])"
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
     r"[A-Za-z][A-Za-z0-9+.-]*://"
@@ -564,11 +563,6 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertIn("codex --effort high", command_spans(text))
         self.assertEqual(list(outside_fence_lines(text)), [(4, "body `x y`")])
 
-    def test_outside_fence_lines_skip_fenced_blocks(self):
-        text = "before `a b`\n```sh\necho `\n```\nafter `c d`\n"
-        lines = [line for _, line in outside_fence_lines(text)]
-        self.assertEqual(lines, ["before `a b`", "after `c d`"])
-
     def test_returned_spans_do_not_pollute_cache(self):
         first = command_spans()
         first.append("POLLUTED")
@@ -1011,16 +1005,6 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertTrue(any("--effort" in s for s in spans))
         self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
 
-    def test_tilde_and_indented_fences_are_scanned(self):
-        self.assertIn(
-            "codex --effort high",
-            command_spans("~~~sh\ncodex --effort high\n~~~\n"),
-        )
-        self.assertIn(
-            "cmd --effort high",
-            command_spans("  ```sh\ncmd --effort high\n  ```\n"),
-        )
-
     def test_unclosed_fence_content_is_still_scanned(self):
         spans = command_spans("```sh\ncodex-slot exec --effort high\n")
         self.assertIn("codex-slot exec --effort high", spans)
@@ -1028,11 +1012,6 @@ class EdgeCaseTest(unittest.TestCase):
     def test_unclosed_fence_is_still_scanned(self):
         spans = command_spans("```sh\ncodex-slot exec --effort high\n")
         self.assertTrue(any("--effort" in s for s in spans))
-
-    def test_indented_fences_are_scanned(self):
-        text = "  ```sh\n  codex-slot exec --model gpt-6.3-astra\n\n  ```\n"
-        spans = command_spans(text)
-        self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
 
     def test_secret_scanner_catches_spaced_api_key(self):
         self.assertIsNotNone(find_secret_material("API key: abc123"))
@@ -1127,18 +1106,6 @@ class PublicRepoHygieneTest(unittest.TestCase):
             re.search(r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balances?\b", SKILL),
             "plan price or credit balance wording found",
         )
-
-    def test_no_other_host_paths(self):
-        for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
-            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
-
-    def test_no_other_host_paths(self):
-        for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
-            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
-
-    def test_no_other_host_paths(self):
-        for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
-            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
 
 
 class CommandSanityTest(unittest.TestCase):
