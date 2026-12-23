@@ -501,10 +501,6 @@ class FrontmatterTest(unittest.TestCase):
         ):
             self.assertIn("name: delegate-skill", frontmatter(text), repr(text))
 
-    def test_frontmatter_accepts_closing_fence_at_eof(self):
-        fm = frontmatter("---\nname: delegate-skill\n---")
-        self.assertIn("name: delegate-skill", fm)
-
     def test_frontmatter_rejects_bad_closer_text(self):
         for bad in ("---\nname: x\n--- x\nbody", "---\nname: x\n----\nbody"):
             with self.assertRaises(AssertionError):
@@ -519,6 +515,10 @@ class FrontmatterTest(unittest.TestCase):
         huge = "---\n" + ("x " * 100000)
         with self.assertRaises(AssertionError):
             frontmatter(huge)
+
+    def test_frontmatter_accepts_closing_fence_at_eof(self):
+        fm = frontmatter("---\nname: delegate-skill\n---")
+        self.assertIn("name: delegate-skill", fm)
 
 
 class EdgeCaseTest(unittest.TestCase):
@@ -822,6 +822,7 @@ class EdgeCaseTest(unittest.TestCase):
             "${HOME:-/tmp}/x",
             "${HOME:-/fallback}",
             "${HOME%/*}/x",
+            "${HOME##*/}/x",
             "${HOMEPATH}\\x",
             "D:/work/repo",
             "D:/secrets",
@@ -1004,6 +1005,53 @@ class EdgeCaseTest(unittest.TestCase):
             "Agent", listed, "SKILL.md routes to the Agent tool but does not allow it"
         )
 
+    def test_fenced_code_commands_are_scanned(self):
+        text = "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n"
+        spans = command_spans(text)
+        self.assertTrue(any("--effort" in s for s in spans))
+        self.assertTrue(any(s.startswith("codex-slot exec") for s in spans))
+
+    def test_tilde_and_indented_fences_are_scanned(self):
+        self.assertIn(
+            "codex --effort high",
+            command_spans("~~~sh\ncodex --effort high\n~~~\n"),
+        )
+        self.assertIn(
+            "cmd --effort high",
+            command_spans("  ```sh\ncmd --effort high\n  ```\n"),
+        )
+
+    def test_unclosed_fence_content_is_still_scanned(self):
+        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
+        self.assertIn("codex-slot exec --effort high", spans)
+
+    def test_unclosed_fence_is_still_scanned(self):
+        spans = command_spans("```sh\ncodex-slot exec --effort high\n")
+        self.assertTrue(any("--effort" in s for s in spans))
+
+    def test_indented_fences_are_scanned(self):
+        text = "  ```sh\n  codex-slot exec --model gpt-6.3-astra\n\n  ```\n"
+        spans = command_spans(text)
+        self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
+
+    def test_secret_scanner_catches_spaced_api_key(self):
+        self.assertIsNotNone(find_secret_material("API key: abc123"))
+
+    def test_host_path_scanner_catches_home_variants_and_windows_slashes(self):
+        for sample in (
+            "${HOME}/.config/x",
+            "%USERPROFILE%\\secrets",
+            "%appdata%\\token",
+            "C:/Users/x",
+            "/etc/passwd",
+        ):
+            self.assertIsNotNone(
+                find_host_path(sample), f"missed host path {sample!r}"
+            )
+
+    def test_host_path_scanner_ignores_urls(self):
+        self.assertIsNone(find_host_path("https://chimericlabs.xyz/dispatchbench/"))
+
     def test_missing_frontmatter_is_rejected(self):
         with self.assertRaises(AssertionError):
             frontmatter("# no frontmatter here\n")
@@ -1079,6 +1127,14 @@ class PublicRepoHygieneTest(unittest.TestCase):
             re.search(r"(?i)\bplan prices?\b|\bprice list\b|\bcredit balances?\b", SKILL),
             "plan price or credit balance wording found",
         )
+
+    def test_no_other_host_paths(self):
+        for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
+            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
+
+    def test_no_other_host_paths(self):
+        for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
+            self.assertIsNone(re.search(pattern, SKILL), f"host path pattern {pattern}")
 
     def test_no_other_host_paths(self):
         for pattern in (r"~/.claude/", r"~/.ssh/", r"/etc/"):
