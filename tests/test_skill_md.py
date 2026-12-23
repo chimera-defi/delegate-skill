@@ -111,7 +111,7 @@ URL = re.compile(
     + URL_HOST
 )
 PROTOCOL_RELATIVE_URL = re.compile(
-    r"(?i)(?<![A-Za-z0-9_.:-])//"
+    r"(?i)(?<![A-Za-z0-9_.:/-])//"
     + URL_USERINFO
     + r"(?:\[(?:[0-9A-Za-z:.]|" + URL_PCT + r")+\]|"
     r"(?:[A-Za-z0-9_-]+\.)+[A-Za-z]{2,}|localhost|"
@@ -917,6 +917,7 @@ class EdgeCaseTest(unittest.TestCase):
             "file://localhost/etc/passwd",
             "file://localhost//etc/passwd",
             "FILE:///HOME/user",
+            "file:///home.example.com/etc/passwd",
             "path:/home/user",
         )
 
