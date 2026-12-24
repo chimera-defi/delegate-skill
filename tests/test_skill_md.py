@@ -81,7 +81,7 @@ SECRET_VALUE_PATTERNS = (
 )
 HOST_PATH = re.compile(
     r"(?<![A-Za-z0-9./\\])[/\\]+(?:home|Users|root|etc|opt|var|srv|mnt|private)\b|"
-    r"(?<![A-Za-z0-9./\\])[/\\]+usr[/\\]+local\b|"
+    r"(?<![A-Za-z0-9./])[/\\]+usr[/\\]+local\b|"
     r"(?<![A-Za-z0-9./~])~/|"
     r"(?<![A-Za-z0-9./~])~[0-9][A-Za-z0-9_.+-]*/|"
     r"(?<![A-Za-z0-9./~])~[A-Za-z_.+-][A-Za-z0-9_.+-]*(?![A-Za-z0-9_.+~-])|"
