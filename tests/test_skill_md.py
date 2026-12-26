@@ -80,8 +80,8 @@ SECRET_VALUE_PATTERNS = (
     ),
 )
 HOST_PATH = re.compile(
-    r"(?<![A-Za-z0-9./\\])[/\\]+(?:home|Users|root|etc|opt|var|srv|mnt|private)\b|"
-    r"(?<![A-Za-z0-9./])[/\\]+usr[/\\]+local\b|"
+    r"(?<![A-Za-z0-9./\\])[/\\]+(?:\.{1,2}[/\\]+)*(?:home|Users|root|etc|opt|var|srv|mnt|private)\b|"
+    r"(?<![A-Za-z0-9./])[/\\]+(?:\.{1,2}[/\\]+)*usr[/\\]+(?:\.{1,2}[/\\]+)*local\b|"
     r"(?<![A-Za-z0-9./~])~/|"
     r"(?<![A-Za-z0-9./~])~[0-9][A-Za-z0-9_.+-]*/|"
     r"(?<![A-Za-z0-9./~])~[A-Za-z_.+-][A-Za-z0-9_.+-]*(?![A-Za-z0-9_.+~-])|"
@@ -436,7 +436,7 @@ def find_secret_material(text: str = SKILL):
 def _search_host_path(text: str):
     lowered = text.lower()
     if not any(literal in lowered for literal in _HOST_PATH_LITERALS):
-        if not _TILDE_OR_DRIVE.search(text):
+        if not (_TILDE_OR_DRIVE.search(text) or re.search(r"[/\\]", text)):
             return None
     return HOST_PATH.search(text)
 
@@ -872,6 +872,17 @@ class EdgeCaseTest(unittest.TestCase):
             "///usr/local/secret",
             "/\\usr/local/secret",
             "//usr\\local\\secret",
+        )
+
+    def test_host_path_scanner_catches_internal_multislash_and_dot_segments(self):
+        self.assertHostPathCaught(
+            "/usr//local/secret",
+            "/usr/./local/secret",
+            "//usr/./local",
+            "\\usr\\.\\local",
+            "/./home/u",
+            "file:///./home/u",
+            "file://localhost/./etc/p",
         )
 
     def test_host_path_scanner_ignores_url_paths(self):
