@@ -1065,6 +1065,10 @@ class ContractTest(unittest.TestCase):
                 line.count("`") % 2, 0, f"line {i} has unbalanced backticks"
             )
 
+    def test_no_generated_lane_table(self):
+        """Lanes differ per host; a committed copy goes stale and leaks host setup."""
+        self.assertNotIn("routing:begin", SKILL)
+
     def test_task_routing_points_to_routing_json(self):
         self.assertIn("$CRSS_HOME/routing.json", SKILL)
         for stale in (
