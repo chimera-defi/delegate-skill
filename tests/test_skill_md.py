@@ -1177,6 +1177,14 @@ class CommandSanityTest(unittest.TestCase):
                 f"prompt argument can expand shell substitutions: {span}",
             )
 
+    def test_colab_path_placeholders_are_quoted(self):
+        spans = command_spans()
+        for command in (
+            "colab upload -s NAME '<LOCAL>' '<REMOTE>'",
+            "colab download -s NAME '<REMOTE>' '<LOCAL>'",
+        ):
+            self.assertIn(command, spans)
+
 
 CHILD_ENV = "DELEGATE_SKILL_TEST_CHILD"
 
