@@ -1251,7 +1251,7 @@ class CommandSanityTest(unittest.TestCase):
             self.assertIn("--sandbox workspace-write", span)
 
     def test_prompt_arguments_are_not_double_quoted(self):
-        prompt_arg = re.compile(r"(?:^|\s)(?:-p|--task)\s+\"")
+        prompt_arg = re.compile(r"(?:^|\s)(?:-p|--task)(?:\s*=\s*|\s+|\s*)\"")
         for span in command_spans():
             self.assertIsNone(
                 prompt_arg.search(span),
