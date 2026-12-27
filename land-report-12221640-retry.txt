@@ -1,0 +1,6 @@
+Land report (land-delegate-skill-12221640-retry, repo delegate-skill, master 1adfaa1)
+
+Merged: none this run.
+Dropped: lane/reconcile2-delegate-skill-1222-swarm (job reconcile2-delegate-skill-1222) - landed:b0596daa1823ba8c541d3b43c746c456a3f395ef.
+  Already on master: branch tip 74c3b2a tree 5d091792 equals merge b0596daa1823ba8c541d3b43c746c456a3f395ef, which is an ancestor of origin/master (landed via PR #50, merged 09:24Z). Branch has 0 test methods master lacks; master SKILL.md already carries its routing.json wording. Later master commits supersede its SKILL.md (PR #51) and drop its audit-report.md (PR #50 fix after rv-reconcile767 verdict "fix first"). Merging it now conflicts on SKILL.md and tests/test_skill_md.py and would replay 89 duplicate-history commits, so it is not wanted as a separate merge. Drop row already recorded 18:51Z (STATUS.tsv / dropped.tsv, reason landed:b0596daa1823ba8c541d3b43c746c456a3f395ef) by the earlier lander pass of this same brief; verified and left as is (not re-run, to avoid a duplicate row).
+Left: nothing for this branch; branch kept at 74c3b2a per brief. rv-reconcile2-delegate-skill-1222 still queued (review pending) but there is nothing to merge - content already landed. Main checkout untouched (uncommitted SKILL.md edit by someone else left alone), local master == origin/master 1adfaa1.
