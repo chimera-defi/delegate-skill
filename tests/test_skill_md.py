@@ -243,7 +243,11 @@ def _inline_code_spans(line: str) -> list[str]:
             continue
         close = same[pos]
         content = line[start + length : runs[close][0]]
-        if content and re.search(r"\s", content):
+        if content and (
+            re.search(r"\s", content)
+            or "$" in content
+            or re.search(r"\{[^{}\s]*,", content)
+        ):
             spans.append(content)
         index = close + 1
     return spans
@@ -310,10 +314,11 @@ def _fenced_lines(text: str):
 
 @lru_cache(maxsize=8)
 def _command_spans(text: str) -> tuple[str, ...]:
-    """Command snippets: fenced code lines and inline backtick spans with spaces."""
+    """Command snippets: fenced code lines and command-like inline backtick spans."""
     spans: list[str] = []
     pending: str | None = None
     prev_lineno: int | None = None
+    prose_lines: list[str] = []
 
     def flush():
         nonlocal pending
@@ -323,12 +328,22 @@ def _command_spans(text: str) -> tuple[str, ...]:
                 spans.append(stripped)
             pending = None
 
+    def flush_prose():
+        nonlocal prose_lines
+        if prose_lines:
+            spans.extend(_inline_code_spans("\n".join(prose_lines)))
+            prose_lines = []
+
     for lineno, line, in_fence in _fenced_lines(text):
         if not in_fence:
             flush()
             prev_lineno = None
-            spans.extend(_inline_code_spans(line))
+            if line.strip():
+                prose_lines.append(line)
+            else:
+                flush_prose()
             continue
+        flush_prose()
         if pending is not None and prev_lineno is not None and lineno != prev_lineno + 1:
             flush()
         prev_lineno = lineno
@@ -343,6 +358,7 @@ def _command_spans(text: str) -> tuple[str, ...]:
             if stripped:
                 spans.append(stripped)
             pending = None
+    flush_prose()
     flush()
     return tuple(spans)
 
@@ -655,11 +671,23 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
 
-    def test_multiple_inline_commands_on_one_line(self):
+    def test_inline_commands_across_lines_and_shell_expansions(self):
         text = "run `codex-slot exec --model gpt-6.3-astra` then `grok -p x` now"
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
         self.assertIn("grok -p x", spans)
+        self.assertIn(
+            "codex-slot exec --effort high\nmore",
+            command_spans("before `codex-slot exec --effort high\nmore` after"),
+        )
+        self.assertIn(
+            "codex-slot${IFS}exec${IFS}--effort${IFS}high",
+            command_spans("run `codex-slot${IFS}exec${IFS}--effort${IFS}high` now"),
+        )
+        self.assertIn(
+            "{codex-slot,exec,--effort,high}",
+            command_spans("run `{codex-slot,exec,--effort,high}` now"),
+        )
 
     def test_indented_code_block_commands_are_scanned(self):
         text = "para\n\n    codex-slot exec -p \"do it\" --effort high\n\nafter\n"
