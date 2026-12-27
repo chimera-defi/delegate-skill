@@ -254,7 +254,7 @@ def _inline_code_spans(line: str) -> list[str]:
 
 
 _CONTAINER_PREFIX = re.compile(
-    r"^(?: {0,3}(?:>[ \t]|>$)| {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)+"
+    r"^(?: {0,3}>[ \t]?| {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)+"
 )
 
 
@@ -627,6 +627,7 @@ class EdgeCaseTest(unittest.TestCase):
             ("- ", "  ", "- item"),
             ("> 10. ", ">     ", "  - item"),
             ("> ", "> ", "> ```"),
+            (">> ", ">> ", ">> ```"),
         ):
             with self.subTest(opener=opener, code=code):
                 text = f"{opener}```\n{prefix}{code}\n{prefix}```\nafter"
