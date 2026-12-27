@@ -1258,6 +1258,19 @@ class CommandSanityTest(unittest.TestCase):
                 f"prompt argument can expand shell substitutions: {span}",
             )
 
+    def test_prompt_arguments_cannot_be_reparsed_as_options(self):
+        spans = command_spans()
+        codex = [s for s in spans if s.startswith("codex-slot exec")]
+        self.assertTrue(
+            any("--sandbox workspace-write -- '<task>'" in s for s in codex),
+            "codex prompt needs the end-of-options delimiter",
+        )
+        self.assertIn(
+            "grok --single='<task>' --cwd '<worktree>' --no-subagents </dev/null",
+            spans,
+            "grok prompt needs to be attached to --single with equals",
+        )
+
     def test_colab_path_placeholders_are_quoted(self):
         spans = command_spans()
         for command in (
