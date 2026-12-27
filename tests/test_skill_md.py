@@ -123,26 +123,24 @@ FILE_URL_AUTHORITY = re.compile(r"(?i)(?<![A-Za-z0-9_.-])file://[^\s/]*[/\\]+")
 
 
 _URL_STOP = frozenset(" \t\r\n<>\"'`")
-_URL_PAIRS = {")": "(", "]": "["}
 
 
 def _url_end(text: str, end: int) -> int:
     """Extend a URL match over path characters, balancing nested brackets."""
     if end >= len(text) or text[end] not in "/?#":
         return end
-    stack: list[str] = []
+    depth = 0
     balanced = end
     index = end
     while index < len(text) and text[index] not in _URL_STOP:
         char = text[index]
-        if char in "([":
-            stack.append(char)
-        elif char in _URL_PAIRS:
-            if not stack or stack[-1] != _URL_PAIRS[char]:
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
                 break
-            stack.pop()
-        if not stack:
-            balanced = index + 1
+            depth -= 1
+        balanced = index + 1
         index += 1
     return balanced
 
@@ -1000,6 +998,12 @@ class EdgeCaseTest(unittest.TestCase):
             "https://docs.example.test/wiki/Module_(sub_(inner_(leaf)))/etc/passwd",
             "https://docs.example.test/wiki/Thing_(a_(b_(c_(d))))/Users/x",
             "//docs.example.test/wiki/Module_(sub_(inner_(leaf)))/home",
+        )
+
+    def test_host_path_inside_url_with_mismatched_brackets_is_ignored(self):
+        self.assertHostPathIgnored(
+            "https://x.com/a(b]/home/user",
+            "https://x.com/a(b(c]/etc/passwd",
         )
 
     def test_host_path_after_parenthesized_url_is_still_caught(self):
