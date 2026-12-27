@@ -1270,6 +1270,11 @@ class CommandSanityTest(unittest.TestCase):
             spans,
             "grok prompt needs to be attached to --single with equals",
         )
+        self.assertIn(
+            "Put positional prompt/question text after `--`",
+            SKILL,
+            "gemini prompt delimiter rule missing",
+        )
         for command in (
             "tts --out x.wav -- 'text'",
             "generate -m gemini-3.1-flash-lite -- '...'",
