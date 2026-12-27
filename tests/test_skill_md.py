@@ -1290,16 +1290,21 @@ class CommandSanityTest(unittest.TestCase):
         ):
             self.assertIn(command, spans)
 
-    def test_ssh_tunnel_pub_key_passed_by_variable(self):
+    def test_ssh_tunnel_values_passed_by_variables(self):
         spans = command_spans()
-        self.assertTrue(
-            any(s.startswith("export COLAB_PUB='<key>.pub'") for s in spans),
-            "no COLAB_PUB assignment before the tunnel",
-        )
+        for assignment in (
+            "export COLAB_SESSION='S'",
+            "export COLAB_PUB='<key>.pub'",
+        ):
+            self.assertTrue(
+                any(s.startswith(assignment) for s in spans),
+                f"no {assignment} before the tunnel",
+            )
         tunnel = [s for s in spans if s.startswith("ssh -N -i '<key>'")]
         self.assertTrue(tunnel, "no ssh tunnel command")
         for span in tunnel:
-            self.assertIn('"$COLAB_PUB"', span)
+            self.assertIn('--session="$COLAB_SESSION"', span)
+            self.assertIn('--identity="$COLAB_PUB"', span)
             self.assertNotIn("\\'<key>.pub", span)
 
 
