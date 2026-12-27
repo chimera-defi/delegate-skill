@@ -1270,6 +1270,12 @@ class CommandSanityTest(unittest.TestCase):
             spans,
             "grok prompt needs to be attached to --single with equals",
         )
+        for command in (
+            "tts --out x.wav -- 'text'",
+            "generate -m gemini-3.1-flash-lite -- '...'",
+            "video --async -- '...'",
+        ):
+            self.assertIn(command, spans)
 
     def test_colab_path_placeholders_are_quoted(self):
         spans = command_spans()
