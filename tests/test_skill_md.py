@@ -51,7 +51,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
-    r"(?:[:=][ \t]*(?:\S|\r?\n[ \t]+\S))"
+    r"(?:[:=][ \t]*(?:\S|\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -259,12 +259,21 @@ def _fenced_lines(text: str):
     text = text.lstrip("\ufeff")
     fence = None
     prefix = ""
+    in_code = False
+    prev_blankish = True
     for lineno, line in enumerate(text.splitlines(), 1):
         if fence is None:
             match = _CONTAINER_PREFIX.match(line)
             prefix = match.group() if match else ""
         plain = line.removeprefix(prefix)
         left = plain.lstrip(" ")
+        blankish = not line.strip() or (
+            _CONTAINER_PREFIX.fullmatch(line) is not None
+        )
+        if fence is None and not in_code and prev_blankish and (
+            len(plain) - len(left) >= 4
+        ):
+            in_code = True
         if fence is not None:
             indent = len(plain) - len(left)
             close = (
@@ -278,16 +287,25 @@ def _fenced_lines(text: str):
                 and len(close.group(1)) >= len(fence)
             ):
                 fence = None
+                prev_blankish = False
                 continue
             yield lineno, plain, True
+            continue
+        if in_code and not blankish and len(plain) - len(left) < 4:
+            in_code = False
+        if in_code:
+            yield lineno, plain, True
+            prev_blankish = blankish
             continue
         opener = _FENCE_OPEN.match(plain) if left[:1] in ("`", "~") else None
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
             # List markers become indentation on continuation lines. Keep quotes.
             prefix = re.sub(r"[^> \t]", " ", prefix)
+            prev_blankish = False
             continue
         yield lineno, line, False
+        prev_blankish = blankish
 
 
 @lru_cache(maxsize=8)
@@ -642,6 +660,11 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
         self.assertIn("grok -p x", spans)
+
+    def test_indented_code_block_commands_are_scanned(self):
+        text = "para\n\n    codex-slot exec -p \"do it\" --effort high\n\nafter\n"
+        spans = command_spans(text)
+        self.assertIn('codex-slot exec -p "do it" --effort high', spans)
 
     def test_multi_backtick_inline_spans_preserve_content(self):
         self.assertEqual(
