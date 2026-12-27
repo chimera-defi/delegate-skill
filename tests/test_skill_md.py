@@ -130,6 +130,8 @@ def _url_end(text: str, end: int) -> int:
     if end >= len(text) or text[end] not in "/?#":
         return end
     depth = 0
+    squares = 0
+    swallow = False
     balanced = end
     index = end
     while index < len(text) and text[index] not in _URL_STOP:
@@ -140,8 +142,18 @@ def _url_end(text: str, end: int) -> int:
             if depth == 0:
                 break
             depth -= 1
-        balanced = index + 1
+        elif char == "[":
+            squares += 1
+        elif char == "]":
+            if squares == 0:
+                swallow = True
+            else:
+                squares -= 1
+        if depth == 0:
+            balanced = index + 1
         index += 1
+    if swallow:
+        return index
     return balanced
 
 
@@ -237,14 +249,24 @@ def _inline_code_spans(line: str) -> list[str]:
     return spans
 
 
+_CONTAINER_PREFIX = re.compile(
+    r"^(?: {0,3}(?:>[ \t]|>$)| {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)+"
+)
+
+
 def _fenced_lines(text: str):
     """Yield (lineno, line, in_fence) for lines that are not fence delimiters."""
     text = text.lstrip("\ufeff")
     fence = None
+    prefix = ""
     for lineno, line in enumerate(text.splitlines(), 1):
-        left = line.lstrip(" ")
+        if fence is None:
+            match = _CONTAINER_PREFIX.match(line)
+            prefix = match.group() if match else ""
+        plain = line.removeprefix(prefix)
+        left = plain.lstrip(" ")
         if fence is not None:
-            indent = len(line) - len(left)
+            indent = len(plain) - len(left)
             close = (
                 _FENCE_CLOSE.match(left)
                 if indent <= 3 and left[:1] == fence[0]
@@ -257,11 +279,13 @@ def _fenced_lines(text: str):
             ):
                 fence = None
                 continue
-            yield lineno, line, True
+            yield lineno, plain, True
             continue
-        opener = _FENCE_OPEN.match(line) if left[:1] in ("`", "~") else None
+        opener = _FENCE_OPEN.match(plain) if left[:1] in ("`", "~") else None
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
+            # List markers become indentation on continuation lines. Keep quotes.
+            prefix = re.sub(r"[^> \t]", " ", prefix)
             continue
         yield lineno, line, False
 
@@ -553,6 +577,19 @@ class EdgeCaseTest(unittest.TestCase):
             self.assertIn(
                 "codex-slot exec --model gpt-6.1-sol --effort high", spans
             )
+
+    def test_fenced_lines_preserve_markers_inside_containers(self):
+        for opener, prefix, code in (
+            ("> ", "> ", "> nested"),
+            ("- ", "  ", "- item"),
+            ("> 10. ", ">     ", "  - item"),
+            ("> ", "> ", "> ```"),
+        ):
+            with self.subTest(opener=opener, code=code):
+                text = f"{opener}```\n{prefix}{code}\n{prefix}```\nafter"
+                self.assertEqual(
+                    list(_fenced_lines(text)), [(2, code, True), (4, "after", False)]
+                )
 
     def test_empty_input_has_no_commands(self):
         self.assertEqual(command_spans(""), [])
@@ -1006,6 +1043,12 @@ class EdgeCaseTest(unittest.TestCase):
             "https://x.com/a(b(c]/etc/passwd",
         )
 
+    def test_host_path_after_unmatched_open_paren_is_still_caught(self):
+        self.assertHostPathCaught(
+            "https://x.com/a((b)/home/user",
+            "https://x.com/a((b):/etc/passwd",
+        )
+
     def test_host_path_after_parenthesized_url_is_still_caught(self):
         self.assertIsNotNone(find_host_path("(https://example.com)/home/user"))
 
@@ -1199,6 +1242,18 @@ class CommandSanityTest(unittest.TestCase):
             "colab download -s NAME '<REMOTE>' '<LOCAL>'",
         ):
             self.assertIn(command, spans)
+
+    def test_ssh_tunnel_pub_key_passed_by_variable(self):
+        spans = command_spans()
+        self.assertTrue(
+            any(s.startswith("export COLAB_PUB='<key>.pub'") for s in spans),
+            "no COLAB_PUB assignment before the tunnel",
+        )
+        tunnel = [s for s in spans if s.startswith("ssh -N -i '<key>'")]
+        self.assertTrue(tunnel, "no ssh tunnel command")
+        for span in tunnel:
+            self.assertIn('"$COLAB_PUB"', span)
+            self.assertNotIn("\\'<key>.pub", span)
 
 
 CHILD_ENV = "DELEGATE_SKILL_TEST_CHILD"
