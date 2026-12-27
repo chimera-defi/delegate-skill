@@ -1295,13 +1295,17 @@ class CommandSanityTest(unittest.TestCase):
         spans = command_spans()
         codex = [s for s in spans if s.startswith("codex-slot exec")]
         self.assertTrue(
+            any("--cd='<worktree>'" in s for s in codex),
+            "codex worktree needs to be attached to --cd with equals",
+        )
+        self.assertTrue(
             any("--sandbox workspace-write -- '<task>'" in s for s in codex),
             "codex prompt needs the end-of-options delimiter",
         )
         self.assertIn(
-            "grok --single='<task>' --cwd '<worktree>' --no-subagents </dev/null",
+            "grok --single='<task>' --cwd='<worktree>' --no-subagents </dev/null",
             spans,
-            "grok prompt needs to be attached to --single with equals",
+            "grok prompt and worktree need attached option values",
         )
         self.assertIn(
             "Put positional prompt/question text after `--`",

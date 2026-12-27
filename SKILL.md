@@ -26,9 +26,9 @@ Evidence: DispatchBench Rounds 2-3, https://chimericlabs.xyz/dispatchbench/ (sma
 This repo keeps no copy of that table: lanes and caps differ per host and change often.
 
 Commands per tool:
-- Codex: `codex-slot exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c service_tier=priority --cd '<worktree>' --sandbox workspace-write -- '<task>' </dev/null`. This sandbox has no network, often cannot commit, and cannot run Chrome tests: do those steps yourself.
+- Codex: `codex-slot exec -m gpt-6.3-astra -c model_reasoning_effort=medium -c service_tier=priority --cd='<worktree>' --sandbox workspace-write -- '<task>' </dev/null`. This sandbox has no network, often cannot commit, and cannot run Chrome tests: do those steps yourself.
 - Devin: host Devin lane, via the launcher queue (see the host config); the old `devin-delegate` is retired.
-- Grok: `grok --single='<task>' --cwd '<worktree>' --no-subagents </dev/null`
+- Grok: `grok --single='<task>' --cwd='<worktree>' --no-subagents </dev/null`
 - Haiku: Agent tool, `model: haiku`.
 
 Write a brief with a file write or a quoted heredoc (`<<'EOF'`); unquoted, the shell runs any backticked text in it.
