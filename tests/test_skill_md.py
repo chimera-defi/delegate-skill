@@ -1240,7 +1240,12 @@ class CommandSanityTest(unittest.TestCase):
                 "danger-full-access",
                 "--skip-git-repo-check",
                 "--dangerously-skip-permissions",
+                "--dangerously-bypass-approvals-and-sandbox",
+                "--dangerously-bypass-hook-trust",
                 "--always-approve",
+                "bypassPermissions",
+                "--sandbox disabled",
+                "--sandbox=disabled",
             ):
                 self.assertNotIn(flag, span, f"unsafe flag {flag} in command: {span}")
 
