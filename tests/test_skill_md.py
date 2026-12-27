@@ -1261,8 +1261,8 @@ class CommandSanityTest(unittest.TestCase):
     def test_colab_path_placeholders_are_quoted(self):
         spans = command_spans()
         for command in (
-            "colab upload -s NAME '<LOCAL>' '<REMOTE>'",
-            "colab download -s NAME '<REMOTE>' '<LOCAL>'",
+            "colab upload -s 'NAME' '<LOCAL>' '<REMOTE>'",
+            "colab download -s 'NAME' '<REMOTE>' '<LOCAL>'",
         ):
             self.assertIn(command, spans)
 
