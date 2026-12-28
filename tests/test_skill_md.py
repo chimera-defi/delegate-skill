@@ -326,9 +326,20 @@ def _fenced_lines(text: str):
                 fence = None
                 # A closed fence can be followed immediately by indented code.
                 prev_blankish = True
+                if ">" in prefix:
+                    inside = _quoted_content(line, prefix) is not None
+                else:
+                    inside = line.startswith(prefix)
+                if inside or not prefix:
+                    continue
+                match = _CONTAINER_PREFIX.match(line)
+                prefix = match.group() if match else ""
+                plain = line.removeprefix(prefix)
+                left = plain.lstrip(" \t")
+                indent = _indent_columns(plain)
+            else:
+                yield lineno, plain, True
                 continue
-            yield lineno, plain, True
-            continue
         if in_code and not blankish and indent < 4:
             in_code = False
         if in_code:
@@ -738,6 +749,19 @@ class EdgeCaseTest(unittest.TestCase):
             command_spans("`\n`codex --effort high`"),
             "a stray backtick on the previous line hid an inline command",
         )
+
+    def test_dedented_close_reopens_fence_outside_its_container(self):
+        for text in (
+            "- ```sh\n```\ncmd --effort high\n",
+            "- ```sh\n ```\ncmd --effort high\n",
+            "1. ```sh\n```\ncmd --effort high\n",
+            "> ```sh\n```\ncmd --effort high\n",
+        ):
+            spans = command_spans(text)
+            self.assertTrue(
+                any("--effort" in s for s in spans), f"missed fence in {text!r}"
+            )
+        self.assertEqual(command_spans("- ```sh\n  ```\ncmd --effort high\n"), [])
 
     def test_indented_code_block_commands_are_scanned(self):
         text = "para\n\n    codex-slot exec -p \"do it\" --effort high\n\nafter\n"
