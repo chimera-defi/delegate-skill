@@ -31,7 +31,7 @@ Commands per tool:
 - Grok: `grok --single='<task>' --cwd='<worktree>' --no-subagents </dev/null`
 - Haiku: Agent tool, `model: haiku`.
 
-Write a brief with a file write or a quoted heredoc (`<<'EOF'`); unquoted, the shell runs any backticked text in it.
+Write a brief directly to a file. If the brief is already in a shell variable, use `printf '%s' "$task" > BRIEF.md` in the fresh worktree. A line in the brief can end even a quoted heredoc early and expose the remaining text to the shell.
 
 Before accepting a builder's tests, read the test lines it removed, then break the feature once and see a test fail.
 
