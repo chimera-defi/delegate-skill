@@ -1305,10 +1305,12 @@ class CommandSanityTest(unittest.TestCase):
                 "--dangerously-bypass-hook-trust",
                 "--always-approve",
                 "bypassPermissions",
-                "--sandbox disabled",
-                "--sandbox=disabled",
             ):
                 self.assertNotIn(flag, span, f"unsafe flag {flag} in command: {span}")
+            # Inline commands can separate shell words with expansions.
+            self.assertNotRegex(
+                span, r"""--sandbox(?:=|(?:\s|\$\{IFS\})+|,)['"]?disabled"""
+            )
 
     def test_codex_build_runs_sandboxed_in_git_repo(self):
         spans = [s for s in command_spans() if s.startswith("codex-slot exec")]
@@ -1317,7 +1319,7 @@ class CommandSanityTest(unittest.TestCase):
             self.assertIn("--sandbox workspace-write", span)
 
     def test_prompt_arguments_are_not_double_quoted(self):
-        prompt_arg = re.compile(r"(?:^|\s)(?:-p|--task)(?:\s*=\s*|\s+|\s*)\"")
+        prompt_arg = re.compile(r'(?:^|\s|\$\{IFS\}|[,{])(?:-p|--task|--single)(?:\s*=\s*|\s+|\$\{IFS\}|,)?"')
         for span in command_spans():
             self.assertIsNone(
                 prompt_arg.search(span),
