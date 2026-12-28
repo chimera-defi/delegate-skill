@@ -331,7 +331,16 @@ def _command_spans(text: str) -> tuple[str, ...]:
     def flush_prose():
         nonlocal prose_lines
         if prose_lines:
-            spans.extend(_inline_code_spans("\n".join(prose_lines)))
+            seen = set()
+            for line in prose_lines:
+                for span in _inline_code_spans(line):
+                    if span not in seen:
+                        seen.add(span)
+                        spans.append(span)
+            for span in _inline_code_spans("\n".join(prose_lines)):
+                if span not in seen:
+                    seen.add(span)
+                    spans.append(span)
             prose_lines = []
 
     for lineno, line, in_fence in _fenced_lines(text):
@@ -687,6 +696,11 @@ class EdgeCaseTest(unittest.TestCase):
         self.assertIn(
             "{codex-slot,exec,--effort,high}",
             command_spans("run `{codex-slot,exec,--effort,high}` now"),
+        )
+        self.assertIn(
+            "codex --effort high",
+            command_spans("`\n`codex --effort high`"),
+            "a stray backtick on the previous line hid an inline command",
         )
 
     def test_indented_code_block_commands_are_scanned(self):
