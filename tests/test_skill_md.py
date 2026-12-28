@@ -243,15 +243,41 @@ def _inline_code_spans(line: str) -> list[str]:
             continue
         close = same[pos]
         content = line[start + length : runs[close][0]]
-        if content and re.search(r"\s", content):
+        if content and (
+            re.search(r"\s", content)
+            or "$" in content
+            or re.search(r"\{[^{}\s]*,", content)
+        ):
             spans.append(content)
         index = close + 1
     return spans
 
 
-_CONTAINER_PREFIX = re.compile(
-    r"^(?: {0,3}(?:>[ \t]|>$)| {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)+"
+_QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
+_CONTAINER_PART = re.compile(
+    rf"{_QUOTE_MARKER.pattern}| {{0,3}}(?:[-*+]|\d{{1,9}}[.)])[ \t]+"
 )
+_CONTAINER_PREFIX = re.compile(rf"^(?:{_CONTAINER_PART.pattern})+")
+
+
+def _quoted_content(line: str, prefix: str) -> str | None:
+    """Quote spacing may vary, but each enclosing list needs its indent."""
+    offset = 0
+    # Markdown tab stops are four columns apart. Preserve tabs in the command.
+    if "\t" in line:
+        line = re.sub(r"^[ >\t]+", lambda m: m.group().expandtabs(4), line)
+    for part in _CONTAINER_PART.finditer(prefix.expandtabs(4)):
+        if ">" in part.group():
+            marker = _QUOTE_MARKER.match(line, offset)
+            if marker is None:
+                return None
+            offset = marker.end()
+        else:
+            indent = re.sub(r"[^ \t]", " ", part.group())
+            if not line.startswith(indent, offset):
+                return "" if not line[offset:].strip() else None
+            offset += len(indent)
+    return line[offset:]
 
 
 def _fenced_lines(text: str):
@@ -262,10 +288,17 @@ def _fenced_lines(text: str):
     in_code = False
     prev_blankish = True
     for lineno, line in enumerate(text.splitlines(), 1):
+        plain = line.removeprefix(prefix)
+        if fence is not None and ">" in prefix:
+            plain = _quoted_content(line, prefix)
+            if plain is None:
+                # A dedented delimiter can open a new fence outside the list.
+                fence = None
+                prev_blankish = True
         if fence is None:
             match = _CONTAINER_PREFIX.match(line)
             prefix = match.group() if match else ""
-        plain = line.removeprefix(prefix)
+            plain = line.removeprefix(prefix)
         left = plain.lstrip(" ")
         blankish = not line.strip() or (
             _CONTAINER_PREFIX.fullmatch(line) is not None
@@ -287,7 +320,8 @@ def _fenced_lines(text: str):
                 and len(close.group(1)) >= len(fence)
             ):
                 fence = None
-                prev_blankish = False
+                # A closed fence can be followed immediately by indented code.
+                prev_blankish = True
                 continue
             yield lineno, plain, True
             continue
@@ -301,7 +335,8 @@ def _fenced_lines(text: str):
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
             # List markers become indentation on continuation lines. Keep quotes.
-            prefix = re.sub(r"[^> \t]", " ", prefix)
+            if ">" not in prefix:
+                prefix = re.sub(r"[^ \t]", " ", prefix)
             prev_blankish = False
             continue
         yield lineno, line, False
@@ -310,10 +345,11 @@ def _fenced_lines(text: str):
 
 @lru_cache(maxsize=8)
 def _command_spans(text: str) -> tuple[str, ...]:
-    """Command snippets: fenced code lines and inline backtick spans with spaces."""
+    """Command snippets: fenced code lines and command-like inline backtick spans."""
     spans: list[str] = []
     pending: str | None = None
     prev_lineno: int | None = None
+    prose_lines: list[str] = []
 
     def flush():
         nonlocal pending
@@ -323,12 +359,31 @@ def _command_spans(text: str) -> tuple[str, ...]:
                 spans.append(stripped)
             pending = None
 
+    def flush_prose():
+        nonlocal prose_lines
+        if prose_lines:
+            seen = set()
+            for line in prose_lines:
+                for span in _inline_code_spans(line):
+                    if span not in seen:
+                        seen.add(span)
+                        spans.append(span)
+            for span in _inline_code_spans("\n".join(prose_lines)):
+                if span not in seen:
+                    seen.add(span)
+                    spans.append(span)
+            prose_lines = []
+
     for lineno, line, in_fence in _fenced_lines(text):
         if not in_fence:
             flush()
             prev_lineno = None
-            spans.extend(_inline_code_spans(line))
+            if line.strip():
+                prose_lines.append(line)
+            else:
+                flush_prose()
             continue
+        flush_prose()
         if pending is not None and prev_lineno is not None and lineno != prev_lineno + 1:
             flush()
         prev_lineno = lineno
@@ -343,6 +398,7 @@ def _command_spans(text: str) -> tuple[str, ...]:
             if stripped:
                 spans.append(stripped)
             pending = None
+    flush_prose()
     flush()
     return tuple(spans)
 
@@ -602,6 +658,7 @@ class EdgeCaseTest(unittest.TestCase):
             ("- ", "  ", "- item"),
             ("> 10. ", ">     ", "  - item"),
             ("> ", "> ", "> ```"),
+            (">> ", ">> ", ">> ```"),
         ):
             with self.subTest(opener=opener, code=code):
                 text = f"{opener}```\n{prefix}{code}\n{prefix}```\nafter"
@@ -655,11 +712,28 @@ class EdgeCaseTest(unittest.TestCase):
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
 
-    def test_multiple_inline_commands_on_one_line(self):
+    def test_inline_commands_across_lines_and_shell_expansions(self):
         text = "run `codex-slot exec --model gpt-6.3-astra` then `grok -p x` now"
         spans = command_spans(text)
         self.assertIn("codex-slot exec --model gpt-6.3-astra", spans)
         self.assertIn("grok -p x", spans)
+        self.assertIn(
+            "codex-slot exec --effort high\nmore",
+            command_spans("before `codex-slot exec --effort high\nmore` after"),
+        )
+        self.assertIn(
+            "codex-slot${IFS}exec${IFS}--effort${IFS}high",
+            command_spans("run `codex-slot${IFS}exec${IFS}--effort${IFS}high` now"),
+        )
+        self.assertIn(
+            "{codex-slot,exec,--effort,high}",
+            command_spans("run `{codex-slot,exec,--effort,high}` now"),
+        )
+        self.assertIn(
+            "codex --effort high",
+            command_spans("`\n`codex --effort high`"),
+            "a stray backtick on the previous line hid an inline command",
+        )
 
     def test_indented_code_block_commands_are_scanned(self):
         text = "para\n\n    codex-slot exec -p \"do it\" --effort high\n\nafter\n"
@@ -1240,9 +1314,16 @@ class CommandSanityTest(unittest.TestCase):
                 "danger-full-access",
                 "--skip-git-repo-check",
                 "--dangerously-skip-permissions",
+                "--dangerously-bypass-approvals-and-sandbox",
+                "--dangerously-bypass-hook-trust",
                 "--always-approve",
+                "bypassPermissions",
             ):
                 self.assertNotIn(flag, span, f"unsafe flag {flag} in command: {span}")
+            # Inline commands can separate shell words with expansions.
+            self.assertNotRegex(
+                span, r"""--sandbox(?:=|(?:\s|\$\{IFS\})+|,)['"]?disabled"""
+            )
 
     def test_codex_build_runs_sandboxed_in_git_repo(self):
         spans = [s for s in command_spans() if s.startswith("codex-slot exec")]
@@ -1251,31 +1332,66 @@ class CommandSanityTest(unittest.TestCase):
             self.assertIn("--sandbox workspace-write", span)
 
     def test_prompt_arguments_are_not_double_quoted(self):
-        prompt_arg = re.compile(r"(?:^|\s)(?:-p|--task)(?:\s*=\s*|\s+|\s*)\"")
+        prompt_arg = re.compile(r'(?:^|\s|\$\{IFS\}|[,{])(?:-p|--task|--single)(?:\s*=\s*|\s+|\$\{IFS\}|,)?"')
         for span in command_spans():
             self.assertIsNone(
                 prompt_arg.search(span),
                 f"prompt argument can expand shell substitutions: {span}",
             )
 
-    def test_colab_path_placeholders_are_quoted(self):
+    def test_prompt_arguments_cannot_be_reparsed_as_options(self):
         spans = command_spans()
+        codex = [s for s in spans if s.startswith("codex-slot exec")]
+        self.assertTrue(
+            any("--cd='<worktree>'" in s for s in codex),
+            "codex worktree needs to be attached to --cd with equals",
+        )
+        self.assertTrue(
+            any("--sandbox workspace-write -- '<task>'" in s for s in codex),
+            "codex prompt needs the end-of-options delimiter",
+        )
+        self.assertIn(
+            "grok --single='<task>' --cwd='<worktree>' --no-subagents </dev/null",
+            spans,
+            "grok prompt and worktree need attached option values",
+        )
+        self.assertIn(
+            "Put positional prompt/question text after `--`",
+            SKILL,
+            "gemini prompt delimiter rule missing",
+        )
         for command in (
-            "colab upload -s NAME '<LOCAL>' '<REMOTE>'",
-            "colab download -s NAME '<REMOTE>' '<LOCAL>'",
+            "tts --out x.wav -- 'text'",
+            "generate -m gemini-3.1-flash-lite -- '...'",
+            "video --async -- '...'",
         ):
             self.assertIn(command, spans)
 
-    def test_ssh_tunnel_pub_key_passed_by_variable(self):
+    def test_colab_path_placeholders_are_quoted(self):
         spans = command_spans()
-        self.assertTrue(
-            any(s.startswith("export COLAB_PUB='<key>.pub'") for s in spans),
-            "no COLAB_PUB assignment before the tunnel",
-        )
+        for command in (
+            "colab run --gpu L4 -- 'script.py' [args]",
+            "colab upload --session='NAME' -- '<LOCAL>' '<REMOTE>'",
+            "colab download --session='NAME' -- '<REMOTE>' '<LOCAL>'",
+            "colab exec --session='NAME' --file='job.py'",
+        ):
+            self.assertIn(command, spans)
+
+    def test_ssh_tunnel_values_passed_by_variables(self):
+        spans = command_spans()
+        for assignment in (
+            "export COLAB_SESSION='S'",
+            "export COLAB_PUB='<key>.pub'",
+        ):
+            self.assertTrue(
+                any(s.startswith(assignment) for s in spans),
+                f"no {assignment} before the tunnel",
+            )
         tunnel = [s for s in spans if s.startswith("ssh -N -i '<key>'")]
         self.assertTrue(tunnel, "no ssh tunnel command")
         for span in tunnel:
-            self.assertIn('"$COLAB_PUB"', span)
+            self.assertIn('--session="$COLAB_SESSION"', span)
+            self.assertIn('--identity="$COLAB_PUB"', span)
             self.assertNotIn("\\'<key>.pub", span)
 
 
