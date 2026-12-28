@@ -253,12 +253,31 @@ def _inline_code_spans(line: str) -> list[str]:
     return spans
 
 
-_CONTAINER_PREFIX = re.compile(
-    r"^(?: {0,3}>[ \t]?| {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)+"
+_QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
+_CONTAINER_PART = re.compile(
+    rf"{_QUOTE_MARKER.pattern}| {{0,3}}(?:[-*+]|\d{{1,9}}[.)])[ \t]+"
 )
+_CONTAINER_PREFIX = re.compile(rf"^(?:{_CONTAINER_PART.pattern})+")
 
 
-_QUOTE_MARKER = re.compile(r"[ \t]*>[ \t]?")
+def _quoted_content(line: str, prefix: str) -> str | None:
+    """Quote spacing may vary, but each enclosing list needs its indent."""
+    offset = 0
+    # Markdown tab stops are four columns apart. Preserve tabs in the command.
+    if "\t" in line:
+        line = re.sub(r"^[ >\t]+", lambda m: m.group().expandtabs(4), line)
+    for part in _CONTAINER_PART.finditer(prefix.expandtabs(4)):
+        if ">" in part.group():
+            marker = _QUOTE_MARKER.match(line, offset)
+            if marker is None:
+                return None
+            offset = marker.end()
+        else:
+            indent = re.sub(r"[^ \t]", " ", part.group())
+            if not line.startswith(indent, offset):
+                return "" if not line[offset:].strip() else None
+            offset += len(indent)
+    return line[offset:]
 
 
 def _fenced_lines(text: str):
@@ -270,19 +289,12 @@ def _fenced_lines(text: str):
     prev_blankish = True
     for lineno, line in enumerate(text.splitlines(), 1):
         plain = line.removeprefix(prefix)
-        if fence is not None and ">" in prefix and not line.startswith(prefix):
-            # Quote spacing may vary. A fence ends with its enclosing quote.
-            offset = 0
-            for _ in range(prefix.count(">")):
-                marker = _QUOTE_MARKER.match(line, offset)
-                if marker is None:
-                    fence = None
-                    prev_blankish = True
-                    break
-                offset = marker.end()
-            # The marker consumed one optional space before any list indent.
-            indent_after_quote = prefix.rsplit(">", 1)[1][1:]
-            plain = line[offset:].removeprefix(indent_after_quote)
+        if fence is not None and ">" in prefix:
+            plain = _quoted_content(line, prefix)
+            if plain is None:
+                # A dedented delimiter can open a new fence outside the list.
+                fence = None
+                prev_blankish = True
         if fence is None:
             match = _CONTAINER_PREFIX.match(line)
             prefix = match.group() if match else ""
@@ -323,7 +335,8 @@ def _fenced_lines(text: str):
         if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             fence = opener.group(1)
             # List markers become indentation on continuation lines. Keep quotes.
-            prefix = re.sub(r"[^> \t]", " ", prefix)
+            if ">" not in prefix:
+                prefix = re.sub(r"[^ \t]", " ", prefix)
             prev_blankish = False
             continue
         yield lineno, line, False
