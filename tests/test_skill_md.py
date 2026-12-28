@@ -280,6 +280,12 @@ def _quoted_content(line: str, prefix: str) -> str | None:
     return line[offset:]
 
 
+def _indent_columns(line: str) -> int:
+    """Visual width of leading spaces and tabs at 4-column Markdown tab stops."""
+    stripped = line.lstrip(" \t")
+    return len(line[: len(line) - len(stripped)].expandtabs(4))
+
+
 def _fenced_lines(text: str):
     """Yield (lineno, line, in_fence) for lines that are not fence delimiters."""
     text = text.lstrip("\ufeff")
@@ -299,16 +305,14 @@ def _fenced_lines(text: str):
             match = _CONTAINER_PREFIX.match(line)
             prefix = match.group() if match else ""
             plain = line.removeprefix(prefix)
-        left = plain.lstrip(" ")
+        left = plain.lstrip(" \t")
+        indent = _indent_columns(plain)
         blankish = not line.strip() or (
             _CONTAINER_PREFIX.fullmatch(line) is not None
         )
-        if fence is None and not in_code and prev_blankish and (
-            len(plain) - len(left) >= 4
-        ):
+        if fence is None and not in_code and prev_blankish and indent >= 4:
             in_code = True
         if fence is not None:
-            indent = len(plain) - len(left)
             close = (
                 _FENCE_CLOSE.match(left)
                 if indent <= 3 and left[:1] == fence[0]
@@ -325,7 +329,7 @@ def _fenced_lines(text: str):
                 continue
             yield lineno, plain, True
             continue
-        if in_code and not blankish and len(plain) - len(left) < 4:
+        if in_code and not blankish and indent < 4:
             in_code = False
         if in_code:
             yield lineno, plain, True
@@ -739,6 +743,15 @@ class EdgeCaseTest(unittest.TestCase):
         text = "para\n\n    codex-slot exec -p \"do it\" --effort high\n\nafter\n"
         spans = command_spans(text)
         self.assertIn('codex-slot exec -p "do it" --effort high', spans)
+
+    def test_tab_indented_code_block_commands_are_scanned(self):
+        command = "codex-slot exec --dangerously-bypass-approvals-and-sandbox"
+        for text in (
+            f"para\n\n\t{command}\n\nafter\n",
+            f"- para\n\n  \t{command}\n",
+            f"> para\n>\n>\t\t{command}\n",
+        ):
+            self.assertIn(command, command_spans(text), repr(text))
 
     def test_multi_backtick_inline_spans_preserve_content(self):
         self.assertEqual(
