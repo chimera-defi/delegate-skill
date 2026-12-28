@@ -1207,6 +1207,17 @@ class EdgeCaseTest(unittest.TestCase):
             "Agent", listed, "SKILL.md routes to the Agent tool but does not allow it"
         )
 
+    def test_write_tool_allowed_when_skill_writes_brief_file(self):
+        if "Write a brief directly to a file" not in SKILL:
+            self.skipTest("SKILL.md does not write a brief file directly")
+        tools = frontmatter().split("allowed-tools:", 1)[1]
+        listed = set(re.findall(r"(?m)^\s+-\s+(\S+)\s*$", tools))
+        self.assertIn(
+            "Write",
+            listed,
+            "SKILL.md writes a brief file directly but does not allow the Write tool",
+        )
+
     def test_fenced_code_commands_are_scanned(self):
         text = "```sh\ncodex-slot exec --model gpt-6.1-sol --effort high\n```\n"
         spans = command_spans(text)
