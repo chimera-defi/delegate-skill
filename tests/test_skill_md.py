@@ -308,7 +308,8 @@ def _fenced_lines(text: str):
                 and len(close.group(1)) >= len(fence)
             ):
                 fence = None
-                prev_blankish = False
+                # A closed fence can be followed immediately by indented code.
+                prev_blankish = True
                 continue
             yield lineno, plain, True
             continue
