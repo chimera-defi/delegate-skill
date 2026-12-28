@@ -258,6 +258,9 @@ _CONTAINER_PREFIX = re.compile(
 )
 
 
+_QUOTE_MARKER = re.compile(r"[ \t]*>[ \t]?")
+
+
 def _fenced_lines(text: str):
     """Yield (lineno, line, in_fence) for lines that are not fence delimiters."""
     text = text.lstrip("\ufeff")
@@ -266,10 +269,24 @@ def _fenced_lines(text: str):
     in_code = False
     prev_blankish = True
     for lineno, line in enumerate(text.splitlines(), 1):
+        plain = line.removeprefix(prefix)
+        if fence is not None and ">" in prefix and not line.startswith(prefix):
+            # Quote spacing may vary. A fence ends with its enclosing quote.
+            offset = 0
+            for _ in range(prefix.count(">")):
+                marker = _QUOTE_MARKER.match(line, offset)
+                if marker is None:
+                    fence = None
+                    prev_blankish = True
+                    break
+                offset = marker.end()
+            # The marker consumed one optional space before any list indent.
+            indent_after_quote = prefix.rsplit(">", 1)[1][1:]
+            plain = line[offset:].removeprefix(indent_after_quote)
         if fence is None:
             match = _CONTAINER_PREFIX.match(line)
             prefix = match.group() if match else ""
-        plain = line.removeprefix(prefix)
+            plain = line.removeprefix(prefix)
         left = plain.lstrip(" ")
         blankish = not line.strip() or (
             _CONTAINER_PREFIX.fullmatch(line) is not None
