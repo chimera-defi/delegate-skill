@@ -51,7 +51,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
-    r"(?:[:=][ \t]*(?:\S|\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
+    r"(?:[:=][ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -275,8 +275,16 @@ def _quoted_content(line: str, prefix: str) -> str | None:
         else:
             indent = re.sub(r"[^ \t]", " ", part.group())
             if not line.startswith(indent, offset):
-                return "" if not line[offset:].strip() else None
-            offset += len(indent)
+                marker_run = re.match(
+                    r"[ \t]*[-*+0-9.)]*[ \t]+", line[offset:]
+                )
+                if marker_run is None or not re.match(
+                    re.escape(part.group().rstrip(" \t")) + r"[ \t]+", line[offset:]
+                ):
+                    return "" if not line[offset:].strip() else None
+                offset += marker_run.end()
+            else:
+                offset += len(indent)
     return line[offset:]
 
 
@@ -313,9 +321,13 @@ def _fenced_lines(text: str):
         if fence is None and not in_code and prev_blankish and indent >= 4:
             in_code = True
         if fence is not None:
+            container_col = (
+                len(prefix.expandtabs(4)) if prefix and ">" not in prefix else 0
+            )
+            close_indent = indent - container_col if container_col else indent
             close = (
                 _FENCE_CLOSE.match(left)
-                if indent <= 3 and left[:1] == fence[0]
+                if close_indent <= 3 and left[:1] == fence[0]
                 else None
             )
             if (
@@ -329,7 +341,10 @@ def _fenced_lines(text: str):
                 if ">" in prefix:
                     inside = _quoted_content(line, prefix) is not None
                 else:
-                    inside = line.startswith(prefix)
+                    inside = line.startswith(prefix) or (
+                        "\t" in line
+                        and line.expandtabs(4).startswith(prefix.expandtabs(4))
+                    )
                 if inside or not prefix:
                     continue
                 match = _CONTAINER_PREFIX.match(line)
@@ -525,6 +540,11 @@ def _find_secret_assignment(text: str):
             # A YAML-style "key:" or wrapped assignment may carry its value on the next line.
             if line.rstrip().endswith((":", "=")) and index + 1 < len(lines):
                 end += len(lines[index + 1])
+                j = index + 1
+                while j < len(lines) and not lines[j].strip():
+                    j += 1
+                if j < len(lines) and lines[j][:1] in (" ", "\t"):
+                    end += sum(len(lines[k]) for k in range(index + 2, j + 1))
             match = SECRET_ASSIGNMENT.search(text, offset, end)
             if match:
                 return match
@@ -1549,6 +1569,27 @@ class EntryPointTest(unittest.TestCase):
             results = list(pool.map(lambda _: self.run_suite(ROOT), range(4)))
         for result in results:
             self.assertEqual(result.returncode, 0, result.stderr[-1000:])
+
+
+class UntestedEdgeTest(unittest.TestCase):
+    def test_tab_indented_closing_fence_inside_list_closes(self):
+        text = "- ```\n\tcode\n\t```\nafter `x`\n"
+        lines = [line for _, line in outside_fence_lines(text)]
+        self.assertIn("after `x`", lines)
+        self.assertIn("code", command_spans(text))
+
+    def test_ordered_list_tab_closing_fence_closes(self):
+        text = "1. ```\n\tcode\n\t```\nafter\n"
+        self.assertEqual([n for n, _ in outside_fence_lines(text)], [4])
+
+    def test_tab_list_marker_fence_content_is_scanned(self):
+        text = "> - ```\n> - \techo --effort high\n> - ```\n"
+        self.assertIn("echo --effort high", command_spans(text))
+
+    def test_secret_value_after_blank_line_is_caught(self):
+        self.assertIsNotNone(find_secret_material("TOKEN:\n\n  abc123"))
+        self.assertIsNotNone(find_secret_material("token:\n\n\n  abc123"))
+        self.assertIsNotNone(find_secret_material("API key:\n\n  abc123"))
 
 
 if __name__ == "__main__":
