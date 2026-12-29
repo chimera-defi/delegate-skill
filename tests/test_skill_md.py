@@ -275,22 +275,8 @@ def _quoted_content(line: str, prefix: str) -> str | None:
         else:
             indent = re.sub(r"[^ \t]", " ", part.group())
             if not line.startswith(indent, offset):
-                marker_run = re.match(
-                    r"[ \t]*[-*+0-9.)]*[ \t]+", line[offset:]
-                )
-                if (
-                    marker_run is None
-                    or "\t" not in marker_run.group()
-                    or not re.match(
-                        re.escape(part.group().rstrip(" \t"))
-                        + r"[ \t]+",
-                        line[offset:],
-                    )
-                ):
-                    return "" if not line[offset:].strip() else None
-                offset += marker_run.end()
-            else:
-                offset += len(indent)
+                return "" if not line[offset:].strip() else None
+            offset += len(indent)
     return line[offset:]
 
 
@@ -330,7 +316,8 @@ def _fenced_lines(text: str):
             container_col = (
                 len(prefix.expandtabs(4)) if prefix and ">" not in prefix else 0
             )
-            close_indent = indent - container_col if container_col else indent
+            # Measure tabs before removing the list indent so tab stops stay absolute.
+            close_indent = _indent_columns(line) - container_col if container_col else indent
             close = (
                 _FENCE_CLOSE.match(left)
                 if close_indent <= 3 and left[:1] == fence[0]
@@ -347,10 +334,7 @@ def _fenced_lines(text: str):
                 if ">" in prefix:
                     inside = _quoted_content(line, prefix) is not None
                 else:
-                    inside = line.startswith(prefix) or (
-                        "\t" in line
-                        and line.expandtabs(4).startswith(prefix.expandtabs(4))
-                    )
+                    inside = close_indent >= 0
                 if inside or not prefix:
                     continue
                 match = _CONTAINER_PREFIX.match(line)
@@ -1589,8 +1573,9 @@ class UntestedEdgeTest(unittest.TestCase):
         self.assertEqual([n for n, _ in outside_fence_lines(text)], [4])
 
     def test_tab_list_marker_fence_content_is_scanned(self):
-        text = "> - ```\n> - \techo --effort high\n> - ```\n"
-        self.assertIn("echo --effort high", command_spans(text))
+        text = "> - ```\n>\techo --effort high\n> - \tnext item\n"
+        self.assertEqual(["echo --effort high"], command_spans(text))
+        self.assertEqual([(3, "> - \tnext item")], list(outside_fence_lines(text)))
 
     def test_sibling_list_item_closes_quote_list_fence(self):
         text = (
