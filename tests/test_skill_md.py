@@ -278,8 +278,14 @@ def _quoted_content(line: str, prefix: str) -> str | None:
                 marker_run = re.match(
                     r"[ \t]*[-*+0-9.)]*[ \t]+", line[offset:]
                 )
-                if marker_run is None or not re.match(
-                    re.escape(part.group().rstrip(" \t")) + r"[ \t]+", line[offset:]
+                if (
+                    marker_run is None
+                    or "\t" not in marker_run.group()
+                    or not re.match(
+                        re.escape(part.group().rstrip(" \t"))
+                        + r"[ \t]+",
+                        line[offset:],
+                    )
                 ):
                     return "" if not line[offset:].strip() else None
                 offset += marker_run.end()
@@ -1585,6 +1591,17 @@ class UntestedEdgeTest(unittest.TestCase):
     def test_tab_list_marker_fence_content_is_scanned(self):
         text = "> - ```\n> - \techo --effort high\n> - ```\n"
         self.assertIn("echo --effort high", command_spans(text))
+
+    def test_sibling_list_item_closes_quote_list_fence(self):
+        text = (
+            "> - ```sh\n>   cmd --effort high\n"
+            "> - next `x`\n>   later `y`\n> after `z`\n"
+        )
+        self.assertIsNone(_quoted_content("> - next `x`", "> - "))
+        self.assertEqual(
+            [line for _, line in outside_fence_lines(text)],
+            ["> - next `x`", ">   later `y`", "> after `z`"],
+        )
 
     def test_secret_value_after_blank_line_is_caught(self):
         self.assertIsNotNone(find_secret_material("TOKEN:\n\n  abc123"))
