@@ -48,10 +48,10 @@ BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 SECRET_ASSIGNMENT = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])[\"'`]?[A-Za-z0-9_.-]*"
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
-    r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
-    r"passphrase|credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?|(?<![A-Za-z0-9])key)"
+    r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|pass(?:word|wd|phrase|code)?|pwd|"
+    r"credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?(?:[ \t_.-]*key)?|priv(?:ate)?[ \t_.-]*key|(?<![A-Za-z0-9])key)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
-    r"(?:[:=][ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
+    r"(?:[:=]|[+?!]=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -71,7 +71,7 @@ SECRET_VALUE_PATTERNS = (
     re.compile(r"\bya29\.[A-Za-z0-9_-]{20,}"),
     re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,}"),
     re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{16,}"),
-    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
+    re.compile(r"(?i)\bBearer(?:\s+|:\s*)[A-Za-z0-9._~+/-]{16,}=*"),
     re.compile(
         r"(?:[A-Za-z][A-Za-z0-9+.-]*:)?//(?:[^\s/:@]*):[^\s/@]+@[^\s]+"
     ),
@@ -258,6 +258,44 @@ _CONTAINER_PART = re.compile(
     rf"{_QUOTE_MARKER.pattern}| {{0,3}}(?:[-*+]|\d{{1,9}}[.)])[ \t]+"
 )
 _CONTAINER_PREFIX = re.compile(rf"^(?:{_CONTAINER_PART.pattern})+")
+_LIST_MARKER_PART = re.compile(r"^([ \t]*)((?:[-*+]|\d{1,9}[.)]))([ \t]+)$")
+
+
+def _list_code_indent(line: str, matched: str):
+    for part in _CONTAINER_PART.finditer(matched):
+        if ">" in part.group():
+            continue
+        marker_match = _LIST_MARKER_PART.match(part.group())
+        if marker_match is None:
+            continue
+        leading, marker, whitespace = marker_match.groups()
+        if "\t" not in whitespace and len(whitespace) > 4:
+            marker_end = part.start() + len(leading) + len(marker)
+            ws_end = part.end()
+            return (
+                line[:marker_end] + " ",
+                " " * (len(whitespace) - 1) + line[ws_end:],
+            )
+    return None
+
+
+def _container_start(line: str, matched: str):
+    adjusted = (
+        _list_code_indent(line, matched)
+        if matched and _has_list_marker(matched)
+        else None
+    )
+    if adjusted is not None:
+        prefix, plain = adjusted
+    else:
+        prefix = matched
+        plain = line.removeprefix(prefix)
+    active = (
+        _normalize_list_prefix(prefix)
+        if prefix and _has_list_marker(prefix)
+        else None
+    )
+    return prefix, active, plain
 
 
 def _quoted_content(line: str, prefix: str) -> str | None:
@@ -340,9 +378,7 @@ def _fenced_lines(text: str):
             match = _CONTAINER_PREFIX.match(line)
             matched = match.group() if match else ""
             if matched and _has_list_marker(matched):
-                prefix = matched
-                active_list_prefix = _normalize_list_prefix(matched)
-                plain = line.removeprefix(prefix)
+                prefix, active_list_prefix, plain = _container_start(line, matched)
             elif active_list_prefix is not None and _within_list_container(
                 line, active_list_prefix
             ):
@@ -368,13 +404,8 @@ def _fenced_lines(text: str):
                 fence = None
                 prev_blankish = True
                 match = _CONTAINER_PREFIX.match(line)
-                prefix = match.group() if match else ""
-                active_list_prefix = (
-                    _normalize_list_prefix(prefix)
-                    if prefix and _has_list_marker(prefix)
-                    else None
-                )
-                plain = line.removeprefix(prefix)
+                matched = match.group() if match else ""
+                prefix, active_list_prefix, plain = _container_start(line, matched)
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
         if fence is None:
@@ -418,13 +449,8 @@ def _fenced_lines(text: str):
                 if inside or not prefix:
                     continue
                 match = _CONTAINER_PREFIX.match(line)
-                prefix = match.group() if match else ""
-                active_list_prefix = (
-                    _normalize_list_prefix(prefix)
-                    if prefix and _has_list_marker(prefix)
-                    else None
-                )
-                plain = line.removeprefix(prefix)
+                matched = match.group() if match else ""
+                prefix, active_list_prefix, plain = _container_start(line, matched)
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
             else:
@@ -603,6 +629,8 @@ _SECRET_KEYWORD_HINTS = (
     "cred",
     "auth",
     "key",
+    "pass",
+    "pwd",
 )
 
 
@@ -1031,6 +1059,17 @@ class EdgeCaseTest(unittest.TestCase):
             "token =\n  abc123",
         )
 
+    def test_secret_scanner_catches_password_family_and_key_joins(self):
+        self.assertSecretCaught(
+            "pass: hunter2",
+            "pwd=abc123",
+            "PASS=hunter2",
+            "passcode: hunter2",
+            "authkey=abc123",
+            "privkey=abc123",
+            "Bearer: abcdefghijklmnop1234",
+        )
+
     def test_secret_scanner_catches_bare_key_and_cred_assignments(self):
         self.assertSecretCaught(
             "KEY=abc123",
@@ -1455,6 +1494,11 @@ class PublicRepoHygieneTest(unittest.TestCase):
         )
 
 
+def _shell_plain(span: str) -> str:
+    plain = span.replace("'", "").replace('"', "")
+    return re.sub(r"\\(.)", r"\1", plain)
+
+
 class CommandSanityTest(unittest.TestCase):
     def test_codex_build_row_uses_codex_slot(self):
         spans = [s for s in command_spans() if s.startswith("codex-slot exec")]
@@ -1476,12 +1520,17 @@ class CommandSanityTest(unittest.TestCase):
 
     def test_banned_flags_never_in_commands(self):
         for span in command_spans():
+            plain = _shell_plain(span)
             for flag in BANNED_COMMAND_FLAGS:
                 self.assertNotIn(flag, span, f"banned flag {flag} in command: {span}")
+                self.assertNotIn(
+                    flag, plain, f"banned flag {flag} hidden by quoting in command: {span}"
+                )
 
 
     def test_permission_bypass_flags_never_in_commands(self):
         for span in command_spans():
+            plain = _shell_plain(span)
             for flag in (
                 "danger-full-access",
                 "--skip-git-repo-check",
@@ -1492,9 +1541,12 @@ class CommandSanityTest(unittest.TestCase):
                 "bypassPermissions",
             ):
                 self.assertNotIn(flag, span, f"unsafe flag {flag} in command: {span}")
+                self.assertNotIn(
+                    flag, plain, f"unsafe flag {flag} hidden by quoting in command: {span}"
+                )
             # Inline commands can separate shell words with expansions.
             self.assertNotRegex(
-                span, r"""--sandbox(?:=|(?:\s|\$\{IFS\})+|,)['"]?disabled"""
+                plain, r"""--sandbox(?:=|(?:\s|\$\{IFS\})+|,)['"]?disabled"""
             )
 
     def test_codex_build_runs_sandboxed_in_git_repo(self):
@@ -1658,6 +1710,28 @@ class EntryPointTest(unittest.TestCase):
                     result.returncode, 0, f"{label} SKILL.md was accepted"
                 )
                 self.assertTrue(result.stderr or result.stdout)
+
+    @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
+    def test_scanner_rejects_hidden_command_and_secret_bypasses(self):
+        cases = (
+            (
+                "list-code",
+                "\n-     echo --dangerously-bypass-approvals-and-sandbox\n",
+            ),
+            (
+                "backslash-flag",
+                "\n```sh\necho --dang\\erously-skip-permissions\n```\n",
+            ),
+            ("conditional-assignment", "\nAPI_KEY ?= abc123\n"),
+            ("append-assignment", "\nTOKEN+=abc123\n"),
+        )
+        for label, snippet in cases:
+            with self.subTest(label), tempfile.TemporaryDirectory() as directory:
+                root = self.make_temp_repo(Path(directory), SKILL + snippet)
+                result = self.run_suite(root)
+                self.assertNotEqual(
+                    result.returncode, 0, f"{label} bypassed the suite"
+                )
 
     @unittest.skipIf(os.environ.get(CHILD_ENV), "nested entry-point run")
     def test_valid_fenced_commands_are_accepted(self):
