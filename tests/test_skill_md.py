@@ -48,8 +48,8 @@ BANNED_COMMAND_FLAGS = ("--effort", "xhigh", "/swarm")
 SECRET_ASSIGNMENT = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])[\"'`]?[A-Za-z0-9_.-]*"
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
-    r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
-    r"passphrase|credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?|(?<![A-Za-z0-9])key)"
+    r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|pass(?:word|wd|phrase|code)?|pwd|"
+    r"credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?(?:[ \t_.-]*key)?|priv(?:ate)?[ \t_.-]*key|(?<![A-Za-z0-9])key)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
     r"(?:[:=][ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
 )
@@ -71,7 +71,7 @@ SECRET_VALUE_PATTERNS = (
     re.compile(r"\bya29\.[A-Za-z0-9_-]{20,}"),
     re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,}"),
     re.compile(r"\bGOCSPX-[A-Za-z0-9_-]{16,}"),
-    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
+    re.compile(r"(?i)\bBearer(?:\s+|:\s*)[A-Za-z0-9._~+/-]{16,}=*"),
     re.compile(
         r"(?:[A-Za-z][A-Za-z0-9+.-]*:)?//(?:[^\s/:@]*):[^\s/@]+@[^\s]+"
     ),
@@ -603,6 +603,8 @@ _SECRET_KEYWORD_HINTS = (
     "cred",
     "auth",
     "key",
+    "pass",
+    "pwd",
 )
 
 
@@ -1029,6 +1031,17 @@ class EdgeCaseTest(unittest.TestCase):
             "clientSecretId=abc",
             "token:\n  abc123",
             "token =\n  abc123",
+        )
+
+    def test_secret_scanner_catches_password_family_and_key_joins(self):
+        self.assertSecretCaught(
+            "pass: hunter2",
+            "pwd=abc123",
+            "PASS=hunter2",
+            "passcode: hunter2",
+            "authkey=abc123",
+            "privkey=abc123",
+            "Bearer: abcdefghijklmnop1234",
         )
 
     def test_secret_scanner_catches_bare_key_and_cred_assignments(self):
@@ -1476,12 +1489,17 @@ class CommandSanityTest(unittest.TestCase):
 
     def test_banned_flags_never_in_commands(self):
         for span in command_spans():
+            plain = span.replace("'", "").replace('"', "")
             for flag in BANNED_COMMAND_FLAGS:
                 self.assertNotIn(flag, span, f"banned flag {flag} in command: {span}")
+                self.assertNotIn(
+                    flag, plain, f"banned flag {flag} hidden by quoting in command: {span}"
+                )
 
 
     def test_permission_bypass_flags_never_in_commands(self):
         for span in command_spans():
+            plain = span.replace("'", "").replace('"', "")
             for flag in (
                 "danger-full-access",
                 "--skip-git-repo-check",
@@ -1492,6 +1510,9 @@ class CommandSanityTest(unittest.TestCase):
                 "bypassPermissions",
             ):
                 self.assertNotIn(flag, span, f"unsafe flag {flag} in command: {span}")
+                self.assertNotIn(
+                    flag, plain, f"unsafe flag {flag} hidden by quoting in command: {span}"
+                )
             # Inline commands can separate shell words with expansions.
             self.assertNotRegex(
                 span, r"""--sandbox(?:=|(?:\s|\$\{IFS\})+|,)['"]?disabled"""
