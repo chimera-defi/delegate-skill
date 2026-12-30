@@ -50,7 +50,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
+    r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
     r"(?:[:=][ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
 )
 SECRET_VALUE_PATTERNS = (
@@ -310,6 +310,16 @@ def _fenced_lines(text: str):
         blankish = not line.strip() or (
             _CONTAINER_PREFIX.fullmatch(line) is not None
         )
+        if fence is not None and ">" not in prefix and prefix:
+            container_col = len(prefix.expandtabs(4))
+            if line.strip() and _indent_columns(line) < container_col:
+                fence = None
+                prev_blankish = True
+                match = _CONTAINER_PREFIX.match(line)
+                prefix = match.group() if match else ""
+                plain = line.removeprefix(prefix)
+                left = plain.lstrip(" \t")
+                indent = _indent_columns(plain)
         if fence is None and not in_code and prev_blankish and indent >= 4:
             in_code = True
         if fence is not None:
@@ -956,6 +966,7 @@ class EdgeCaseTest(unittest.TestCase):
     def test_secret_scanner_catches_quoted_and_dotted_keys(self):
         self.assertSecretCaught(
             '{"api_key": "abc123"}',
+            '{\\"api_key\\": \\"abc123\\"}',
             "'password': 'hunter2'",
             "aws.secret.access.key=abc123",
             "token.value=abc",
@@ -1586,6 +1597,17 @@ class UntestedEdgeTest(unittest.TestCase):
         self.assertEqual(
             [line for _, line in outside_fence_lines(text)],
             ["> - next `x`", ">   later `y`", "> after `z`"],
+        )
+
+    def test_dedented_or_sibling_line_closes_list_fence(self):
+        text = "- ```sh\n  cmd\n- next `x`\nafter `y`\n"
+        self.assertEqual(
+            [line for _, line in outside_fence_lines(text)],
+            ["- next `x`", "after `y`"],
+        )
+        self.assertEqual(
+            [line for _, line in outside_fence_lines("- ```sh\n  cmd\nafter `y`\n")],
+            ["after `y`"],
         )
 
     def test_secret_value_after_blank_line_is_caught(self):
