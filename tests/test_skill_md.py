@@ -255,7 +255,7 @@ def _inline_code_spans(line: str) -> list[str]:
 
 _QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
 _CONTAINER_PART = re.compile(
-    rf"{_QUOTE_MARKER.pattern}| {{0,3}}(?:[-*+]|\d{{1,9}}[.)])[ \t]+"
+    rf"{_QUOTE_MARKER.pattern}| {{0,3}}(?:[-*+]|\d{{1,9}}[.)])(?:[ \t]+|(?=$))"
 )
 _CONTAINER_PREFIX = re.compile(rf"^(?:{_CONTAINER_PART.pattern})+")
 _LIST_MARKER_PART = re.compile(r"^([ \t]*)((?:[-*+]|\d{1,9}[.)]))([ \t]+)$")
@@ -1823,6 +1823,12 @@ class UntestedEdgeTest(unittest.TestCase):
             [line for _, line in outside_fence_lines("- ```sh\n  cmd\nafter `y`\n")],
             ["after `y`"],
         )
+
+    def test_bare_list_marker_fence_is_scanned(self):
+        for marker in ("-", "*", "1."):
+            with self.subTest(marker=marker):
+                text = f"{marker}\n    ~~~sh\n    echo --effort high\n    ~~~\n"
+                self.assertEqual(command_spans(text), ["echo --effort high"])
 
     def test_secret_value_after_blank_line_is_caught(self):
         self.assertIsNotNone(find_secret_material("TOKEN:\n\n  abc123"))
