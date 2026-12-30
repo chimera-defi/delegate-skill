@@ -286,11 +286,45 @@ def _indent_columns(line: str) -> int:
     return len(line[: len(line) - len(stripped)].expandtabs(4))
 
 
+def _has_list_marker(prefix: str) -> bool:
+    return any(">" not in part.group() for part in _CONTAINER_PART.finditer(prefix))
+
+
+def _normalize_list_prefix(prefix: str) -> str:
+    return prefix if ">" in prefix else " " * len(prefix.expandtabs(4))
+
+
+def _within_list_container(line: str, prefix: str) -> bool:
+    if ">" in prefix:
+        return _quoted_content(line, prefix) is not None
+    if not line.strip():
+        return True
+    return _indent_columns(line) >= len(prefix.expandtabs(4))
+
+
+def _strip_leading_columns(line: str, columns: int) -> str:
+    index = 0
+    col = 0
+    while index < len(line) and line[index] in " \t" and col < columns:
+        if line[index] == "\t":
+            next_col = (col // 4 + 1) * 4
+            if next_col <= columns:
+                col = next_col
+                index += 1
+            else:
+                return " " * (next_col - columns) + line[index + 1 :]
+        else:
+            col += 1
+            index += 1
+    return line[index:]
+
+
 def _fenced_lines(text: str):
     """Yield (lineno, line, in_fence) for lines that are not fence delimiters."""
     text = text.lstrip("\ufeff")
     fence = None
     prefix = ""
+    active_list_prefix = None
     in_code = False
     prev_blankish = True
     for lineno, line in enumerate(text.splitlines(), 1):
@@ -303,8 +337,25 @@ def _fenced_lines(text: str):
                 prev_blankish = True
         if fence is None:
             match = _CONTAINER_PREFIX.match(line)
-            prefix = match.group() if match else ""
-            plain = line.removeprefix(prefix)
+            matched = match.group() if match else ""
+            if matched and _has_list_marker(matched):
+                prefix = matched
+                active_list_prefix = _normalize_list_prefix(matched)
+                plain = line.removeprefix(prefix)
+            elif active_list_prefix is not None and _within_list_container(
+                line, active_list_prefix
+            ):
+                prefix = active_list_prefix
+                if ">" in prefix:
+                    plain = _quoted_content(line, prefix)
+                else:
+                    plain = _strip_leading_columns(
+                        line, len(prefix.expandtabs(4))
+                    )
+            else:
+                prefix = matched
+                active_list_prefix = None
+                plain = line.removeprefix(prefix)
         left = plain.lstrip(" \t")
         indent = _indent_columns(plain)
         blankish = not line.strip() or (
@@ -317,6 +368,11 @@ def _fenced_lines(text: str):
                 prev_blankish = True
                 match = _CONTAINER_PREFIX.match(line)
                 prefix = match.group() if match else ""
+                active_list_prefix = (
+                    _normalize_list_prefix(prefix)
+                    if prefix and _has_list_marker(prefix)
+                    else None
+                )
                 plain = line.removeprefix(prefix)
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
@@ -357,6 +413,11 @@ def _fenced_lines(text: str):
                     continue
                 match = _CONTAINER_PREFIX.match(line)
                 prefix = match.group() if match else ""
+                active_list_prefix = (
+                    _normalize_list_prefix(prefix)
+                    if prefix and _has_list_marker(prefix)
+                    else None
+                )
                 plain = line.removeprefix(prefix)
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
@@ -1648,6 +1709,15 @@ class UntestedEdgeTest(unittest.TestCase):
         self.assertIsNotNone(find_secret_material("TOKEN:\n\n  abc123"))
         self.assertIsNotNone(find_secret_material("token:\n\n\n  abc123"))
         self.assertIsNotNone(find_secret_material("API key:\n\n  abc123"))
+
+    def test_continuation_indented_fence_inside_list_is_scanned(self):
+        for text in (
+            "- item\n    ~~~sh\n    codex --effort high\n    ~~~\n",
+            "- item\n\t~~~sh\n\tcodex --effort high\n\t~~~\n",
+            "> - item\n>     ~~~sh\n>     codex --effort high\n>     ~~~\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(command_spans(text), ["codex --effort high"])
 
 
 if __name__ == "__main__":
