@@ -49,7 +49,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])[\"'`]?[A-Za-z0-9_.-]*"
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|pass(?:word|wd|phrase|code)?|pwd|"
-    r"credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?(?:[ \t_.-]*key)?|priv(?:ate)?[ \t_.-]*key|(?<![A-Za-z0-9])key)"
+    r"credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?(?:[ \t_.-]*key)?|bearer|priv(?:ate)?[ \t_.-]*key|(?<![A-Za-z0-9])key)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
     r"(?:[:=]|[+?!]=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
 )
@@ -628,6 +628,7 @@ _SECRET_KEYWORD_HINTS = (
     "credential",
     "cred",
     "auth",
+    "bearer",
     "key",
     "pass",
     "pwd",
@@ -1001,6 +1002,13 @@ class EdgeCaseTest(unittest.TestCase):
             "Secret\tkey: xyz",
             "access key = foo",
             "access  key  id = foo",
+        )
+
+    def test_secret_scanner_catches_bearer_equals_assignments(self):
+        self.assertSecretCaught(
+            "Bearer=abcdefghijklmnop1234",
+            "bearer=abcdefghijklmnop1234",
+            "bearer:hunter2",
         )
 
     def test_secret_scanner_catches_bare_token_formats(self):
