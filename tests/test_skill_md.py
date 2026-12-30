@@ -49,7 +49,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])[\"'`]?[A-Za-z0-9_.-]*"
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
-    r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
+    r"passphrase|credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?|(?<![A-Za-z0-9])key)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
     r"(?:[:=][ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
 )
@@ -533,7 +533,9 @@ _SECRET_KEYWORD_HINTS = (
     "passwd",
     "passphrase",
     "credential",
+    "cred",
     "auth",
+    "key",
 )
 
 
@@ -956,6 +958,25 @@ class EdgeCaseTest(unittest.TestCase):
             "token:\n  abc123",
             "token =\n  abc123",
         )
+
+    def test_secret_scanner_catches_bare_key_and_cred_assignments(self):
+        self.assertSecretCaught(
+            "KEY=abc123",
+            "GEMINI_KEY=hunter2",
+            "key: abc123",
+            "the key = abc123",
+            "cred=abc123",
+            "Creds=abc123",
+            "KEY:\n  abc123",
+        )
+        for sample in (
+            "monkey=banana",
+            "credit=1",
+            "keyboard=1",
+            "discredit=1",
+            "export COLAB_PUB='<key>.pub'",
+        ):
+            self.assertIsNone(find_secret_material(sample), repr(sample))
 
     def test_secret_scanner_ignores_plain_words(self):
         for sample in (
