@@ -51,7 +51,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|pass(?:word|wd|phrase|code)?|pwd|"
     r"credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?(?:[ \t_.-]*key)?|bearer|priv(?:ate)?[ \t_.-]*key|(?<![A-Za-z0-9])key)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
-    r"(?:[:=]|[+?!]=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
+    r"(?:[:=]|[-+*/%&^|<>?!]+=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -261,6 +261,16 @@ _CONTAINER_PREFIX = re.compile(rf"^(?:{_CONTAINER_PART.pattern})+")
 _LIST_MARKER_PART = re.compile(r"^([ \t]*)((?:[-*+]|\d{1,9}[.)]))([ \t]+)$")
 
 
+def _visual_column(text: str) -> int:
+    col = 0
+    for char in text:
+        if char == "\t":
+            col = (col // 4 + 1) * 4
+        else:
+            col += 1
+    return col
+
+
 def _list_code_indent(line: str, matched: str):
     for part in _CONTAINER_PART.finditer(matched):
         if ">" in part.group():
@@ -269,12 +279,16 @@ def _list_code_indent(line: str, matched: str):
         if marker_match is None:
             continue
         leading, marker, whitespace = marker_match.groups()
-        if "\t" not in whitespace and len(whitespace) > 4:
-            marker_end = part.start() + len(leading) + len(marker)
-            ws_end = part.end()
+        marker_end = part.start() + len(leading) + len(marker)
+        ws_end = part.end()
+        marker_offset = len(leading) + len(marker)
+        width = _visual_column(part.group()) - _visual_column(
+            part.group()[:marker_offset]
+        )
+        if width > 4:
             return (
                 line[:marker_end] + " ",
-                " " * (len(whitespace) - 1) + line[ws_end:],
+                " " * (width - 1) + line[ws_end:],
             )
     return None
 
@@ -1732,6 +1746,11 @@ class EntryPointTest(unittest.TestCase):
             ),
             ("conditional-assignment", "\nAPI_KEY ?= abc123\n"),
             ("append-assignment", "\nTOKEN+=abc123\n"),
+            (
+                "tab-list-code",
+                "\n- \t\techo --dangerously-bypass-approvals-and-sandbox\n",
+            ),
+            ("compound-assignment", "\nTOKEN ||= abc123\n"),
         )
         for label, snippet in cases:
             with self.subTest(label), tempfile.TemporaryDirectory() as directory:
