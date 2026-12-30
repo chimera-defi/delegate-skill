@@ -1504,6 +1504,7 @@ class PublicRepoHygieneTest(unittest.TestCase):
 
 def _shell_plain(span: str) -> str:
     plain = span.replace("'", "").replace('"', "")
+    plain = re.sub(r"\\\r?\n", "", plain)
     return re.sub(r"\\(.)", r"\1", plain)
 
 
@@ -1732,6 +1733,10 @@ class EntryPointTest(unittest.TestCase):
             ),
             ("conditional-assignment", "\nAPI_KEY ?= abc123\n"),
             ("append-assignment", "\nTOKEN+=abc123\n"),
+            (
+                "inline-continuation",
+                "\nRun ``codex exec --dang\\\nerously-skip-permissions`` here.\n",
+            ),
         )
         for label, snippet in cases:
             with self.subTest(label), tempfile.TemporaryDirectory() as directory:
