@@ -328,9 +328,17 @@ def _fenced_lines(text: str):
             )
             # Measure tabs before removing the list indent so tab stops stay absolute.
             close_indent = _indent_columns(line) - container_col if container_col else indent
+            raw_indent = line[: len(line) - len(line.lstrip(" \t"))]
+            # A tab can expand a closer to visual indent 4; accept tab-indented
+            # closers defensively so a malformed fence cannot swallow the doc.
+            tab_close = (
+                close_indent <= 4
+                and "\t" in raw_indent
+                and (not container_col or close_indent >= 0)
+            )
             close = (
                 _FENCE_CLOSE.match(left)
-                if close_indent <= 3 and left[:1] == fence[0]
+                if (close_indent <= 3 or tab_close) and left[:1] == fence[0]
                 else None
             )
             if (
@@ -1578,6 +1586,11 @@ class UntestedEdgeTest(unittest.TestCase):
         lines = [line for _, line in outside_fence_lines(text)]
         self.assertIn("after `x`", lines)
         self.assertIn("code", command_spans(text))
+
+    def test_tab_indented_top_level_closing_fence_closes(self):
+        text = "```sh\necho ok\n\t```\nafter `x y`\n"
+        self.assertEqual(list(outside_fence_lines(text)), [(4, "after `x y`")])
+        self.assertEqual(command_spans(text), ["echo ok", "x y"])
 
     def test_ordered_list_tab_closing_fence_closes(self):
         text = "1. ```\n\tcode\n\t```\nafter\n"
