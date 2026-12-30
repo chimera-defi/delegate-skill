@@ -50,7 +50,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
+    r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
     r"(?:[:=][ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
 )
 SECRET_VALUE_PATTERNS = (
@@ -966,6 +966,7 @@ class EdgeCaseTest(unittest.TestCase):
     def test_secret_scanner_catches_quoted_and_dotted_keys(self):
         self.assertSecretCaught(
             '{"api_key": "abc123"}',
+            '{\\"api_key\\": \\"abc123\\"}',
             "'password': 'hunter2'",
             "aws.secret.access.key=abc123",
             "token.value=abc",
