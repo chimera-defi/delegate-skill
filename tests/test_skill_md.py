@@ -49,7 +49,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])[\"'`]?[A-Za-z0-9_.-]*"
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
-    r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
+    r"passphrase|credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?|(?<![A-Za-z0-9])key)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
     r"(?:[:=][ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
 )
@@ -102,7 +102,7 @@ URL_USERINFO = (
 )
 URL_HOST = (
     r"(?:\[(?:[0-9A-Za-z:.]|" + URL_PCT + r")+\](?::\d+)?|"
-    r"(?:[A-Za-z0-9._~!&*+,;=:-]|" + URL_PCT + r")*)"
+    r"(?:[A-Za-z0-9._~!&*+,;=-]|" + URL_PCT + r")*(?::\d+)?)"
 )
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
@@ -286,13 +286,48 @@ def _indent_columns(line: str) -> int:
     return len(line[: len(line) - len(stripped)].expandtabs(4))
 
 
+def _has_list_marker(prefix: str) -> bool:
+    return any(">" not in part.group() for part in _CONTAINER_PART.finditer(prefix))
+
+
+def _normalize_list_prefix(prefix: str) -> str:
+    return prefix if ">" in prefix else " " * len(prefix.expandtabs(4))
+
+
+def _within_list_container(line: str, prefix: str) -> bool:
+    if ">" in prefix:
+        return _quoted_content(line, prefix) is not None
+    if not line.strip():
+        return True
+    return _indent_columns(line) >= len(prefix.expandtabs(4))
+
+
+def _strip_leading_columns(line: str, columns: int) -> str:
+    index = 0
+    col = 0
+    while index < len(line) and line[index] in " \t" and col < columns:
+        if line[index] == "\t":
+            next_col = (col // 4 + 1) * 4
+            if next_col <= columns:
+                col = next_col
+                index += 1
+            else:
+                return " " * (next_col - columns) + line[index + 1 :]
+        else:
+            col += 1
+            index += 1
+    return line[index:]
+
+
 def _fenced_lines(text: str):
     """Yield (lineno, line, in_fence) for lines that are not fence delimiters."""
     text = text.lstrip("\ufeff")
     fence = None
     prefix = ""
+    active_list_prefix = None
     in_code = False
     prev_blankish = True
+    prev_quote_depth = 0
     for lineno, line in enumerate(text.splitlines(), 1):
         plain = line.removeprefix(prefix)
         if fence is not None and ">" in prefix:
@@ -303,8 +338,25 @@ def _fenced_lines(text: str):
                 prev_blankish = True
         if fence is None:
             match = _CONTAINER_PREFIX.match(line)
-            prefix = match.group() if match else ""
-            plain = line.removeprefix(prefix)
+            matched = match.group() if match else ""
+            if matched and _has_list_marker(matched):
+                prefix = matched
+                active_list_prefix = _normalize_list_prefix(matched)
+                plain = line.removeprefix(prefix)
+            elif active_list_prefix is not None and _within_list_container(
+                line, active_list_prefix
+            ):
+                prefix = active_list_prefix
+                if ">" in prefix:
+                    plain = _quoted_content(line, prefix)
+                else:
+                    plain = _strip_leading_columns(
+                        line, len(prefix.expandtabs(4))
+                    )
+            else:
+                prefix = matched
+                active_list_prefix = None
+                plain = line.removeprefix(prefix)
         left = plain.lstrip(" \t")
         indent = _indent_columns(plain)
         blankish = not line.strip() or (
@@ -317,9 +369,19 @@ def _fenced_lines(text: str):
                 prev_blankish = True
                 match = _CONTAINER_PREFIX.match(line)
                 prefix = match.group() if match else ""
+                active_list_prefix = (
+                    _normalize_list_prefix(prefix)
+                    if prefix and _has_list_marker(prefix)
+                    else None
+                )
                 plain = line.removeprefix(prefix)
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
+        if fence is None:
+            quote_depth = prefix.count(">")
+            if quote_depth > prev_quote_depth:
+                prev_blankish = True
+            prev_quote_depth = quote_depth
         if fence is None and not in_code and prev_blankish and indent >= 4:
             in_code = True
         if fence is not None:
@@ -357,6 +419,11 @@ def _fenced_lines(text: str):
                     continue
                 match = _CONTAINER_PREFIX.match(line)
                 prefix = match.group() if match else ""
+                active_list_prefix = (
+                    _normalize_list_prefix(prefix)
+                    if prefix and _has_list_marker(prefix)
+                    else None
+                )
                 plain = line.removeprefix(prefix)
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
@@ -533,7 +600,9 @@ _SECRET_KEYWORD_HINTS = (
     "passwd",
     "passphrase",
     "credential",
+    "cred",
     "auth",
+    "key",
 )
 
 
@@ -795,6 +864,11 @@ class EdgeCaseTest(unittest.TestCase):
         text = "para\n\n    codex-slot exec -p \"do it\" --effort high\n\nafter\n"
         spans = command_spans(text)
         self.assertIn('codex-slot exec -p "do it" --effort high', spans)
+        self.assertIn(
+            "cmd --effort high",
+            command_spans("para\n>     cmd --effort high\n"),
+            "blockquote indented code after an outer paragraph was hidden",
+        )
 
     def test_tab_indented_code_block_commands_are_scanned(self):
         command = "codex-slot exec --dangerously-bypass-approvals-and-sandbox"
@@ -956,6 +1030,25 @@ class EdgeCaseTest(unittest.TestCase):
             "token:\n  abc123",
             "token =\n  abc123",
         )
+
+    def test_secret_scanner_catches_bare_key_and_cred_assignments(self):
+        self.assertSecretCaught(
+            "KEY=abc123",
+            "GEMINI_KEY=hunter2",
+            "key: abc123",
+            "the key = abc123",
+            "cred=abc123",
+            "Creds=abc123",
+            "KEY:\n  abc123",
+        )
+        for sample in (
+            "monkey=banana",
+            "credit=1",
+            "keyboard=1",
+            "discredit=1",
+            "export COLAB_PUB='<key>.pub'",
+        ):
+            self.assertIsNone(find_secret_material(sample), repr(sample))
 
     def test_secret_scanner_ignores_plain_words(self):
         for sample in (
@@ -1225,6 +1318,8 @@ class EdgeCaseTest(unittest.TestCase):
             "https://${HOME}/x",
             "https://x.com[a]/etc/passwd",
             "https://x.com(a)/home/u",
+            "https://x.com:/home/u",
+            "https://user@x.com:/etc/passwd",
         )
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
@@ -1627,6 +1722,15 @@ class UntestedEdgeTest(unittest.TestCase):
         self.assertIsNotNone(find_secret_material("TOKEN:\n\n  abc123"))
         self.assertIsNotNone(find_secret_material("token:\n\n\n  abc123"))
         self.assertIsNotNone(find_secret_material("API key:\n\n  abc123"))
+
+    def test_continuation_indented_fence_inside_list_is_scanned(self):
+        for text in (
+            "- item\n    ~~~sh\n    codex --effort high\n    ~~~\n",
+            "- item\n\t~~~sh\n\tcodex --effort high\n\t~~~\n",
+            "> - item\n>     ~~~sh\n>     codex --effort high\n>     ~~~\n",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(command_spans(text), ["codex --effort high"])
 
 
 if __name__ == "__main__":
