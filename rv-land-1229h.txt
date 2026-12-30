@@ -1,0 +1,27 @@
+# Independent review: f464251603..HEAD (8338ca8) on lane/rv-land-delegate-skill-1229h-swarm
+
+VERDICT: land - docs edit removes two invented rules (no test or host-specific leak), and the test-tool fixes are real; all changed cases go only in the intended direction, suite green.
+
+Range: 00dc503 docs remove limits (SKILL.md, 2 lines); e09817b + c3d10d0 fix test_skill_md.py helpers/tests (65 net test lines). No report file for this range (note only). No new address, host, user or key file names.
+
+1. Docs (00dc503): SKILL.md:42 now says "`--dry-run` shows the call" (was "Always `--dry-run` first, then one real call") and SKILL.md:65 drops Grok "only in an isolated worktree... never auto-approve...". Both were added in 919910d as unverified rules; no test enforces them and no host-specific path is added. Not a logic/data-loss/leak defect.
+
+2. e09817b fixes were real and shown on base f464251603:
+   - tests/test_skill_md.py new tests on base: 4 of 5 fail (tab closing fence in list, ordered list, quote-list tab content, blank-line secret). One (sibling list item) passes on base because the base had no bug there; it guards e09817b's own regression (below).
+   - e09817b introduced sibling-item-as-content: _quoted_content("> - next `x`", "> - ") returned "next `x`" on e09817b vs None on base and HEAD; c3d10d0 adds the tab requirement and the sibling test, fixing it. Not "drop: no bug shown" because the bug exists in this range (e09817b).
+
+3. Changed-validator grid (base vs HEAD):
+   - _fenced_lines/outside_fence_lines over 120 generated list/quote/tab fence cases: 12 changed, all false->true (tab-indented closing fence in a list now closes and exposes following text; previously rest of text hidden). No case became more restrictive.
+   - _quoted_content over 42 prefix/line cases: 1 changed, "> - \tval `x`" under prefix "> - " None->"val `x`" (tab content scanned).
+   - find_secret_material/SECRET_ASSIGNMENT over 105 key/sep/value cases: 45 changed, all False->True, only blank-line-separated indented values (token:/API key:/secret:/password:/Authorization: + blank lines + indented value). No true->false.
+   - e09817b vs HEAD grid: 9 changed quoted-content cases (sibling markers/trailing fence now return None instead of content). All match intent.
+
+4. Report claims: new tests assert helpers (_quoted_content, outside_fence_lines, command_spans, find_secret_material) and do test what their names claim. No missing report file treated as defect.
+
+## Commands run
+- git log/diff/show f464251603..HEAD
+- python3 tests/test_skill_md.py -> Ran 97 tests, OK (HEAD, whole file)
+- python3 tests/test_skill_helpers.py -> Ran 6 tests, OK (HEAD, whole file)
+- base test file + new UntestedEdgeTest -> Ran 5 tests, FAILED (failures=4), showing base bugs
+- python3 grid comparison saved under /tmp/opencode/tests/{base,e09817b,head}.py -> results above
+- Not run: full suite via boxrun (no code committed; workflow says full suites never run on this host)
