@@ -50,7 +50,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"(?:api[ \t_.-]*key|private[ \t_.-]*key|access[ \t_.-]*key(?:[ \t_.-]*id)?|"
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|password|passwd|"
     r"passphrase|credentials?|(?<![A-Za-z])auth(?:orization)?)"
-    r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*[\"'`]?\]?[ \t]*"
+    r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
     r"(?:[:=][ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$)))"
 )
 SECRET_VALUE_PATTERNS = (
@@ -310,6 +310,16 @@ def _fenced_lines(text: str):
         blankish = not line.strip() or (
             _CONTAINER_PREFIX.fullmatch(line) is not None
         )
+        if fence is not None and ">" not in prefix and prefix:
+            container_col = len(prefix.expandtabs(4))
+            if line.strip() and _indent_columns(line) < container_col:
+                fence = None
+                prev_blankish = True
+                match = _CONTAINER_PREFIX.match(line)
+                prefix = match.group() if match else ""
+                plain = line.removeprefix(prefix)
+                left = plain.lstrip(" \t")
+                indent = _indent_columns(plain)
         if fence is None and not in_code and prev_blankish and indent >= 4:
             in_code = True
         if fence is not None:
@@ -318,9 +328,17 @@ def _fenced_lines(text: str):
             )
             # Measure tabs before removing the list indent so tab stops stay absolute.
             close_indent = _indent_columns(line) - container_col if container_col else indent
+            raw_indent = line[: len(line) - len(line.lstrip(" \t"))]
+            # A tab can expand a closer to visual indent 4; accept tab-indented
+            # closers defensively so a malformed fence cannot swallow the doc.
+            tab_close = (
+                close_indent <= 4
+                and "\t" in raw_indent
+                and (not container_col or close_indent >= 0)
+            )
             close = (
                 _FENCE_CLOSE.match(left)
-                if close_indent <= 3 and left[:1] == fence[0]
+                if (close_indent <= 3 or tab_close) and left[:1] == fence[0]
                 else None
             )
             if (
@@ -956,6 +974,7 @@ class EdgeCaseTest(unittest.TestCase):
     def test_secret_scanner_catches_quoted_and_dotted_keys(self):
         self.assertSecretCaught(
             '{"api_key": "abc123"}',
+            '{\\"api_key\\": \\"abc123\\"}',
             "'password': 'hunter2'",
             "aws.secret.access.key=abc123",
             "token.value=abc",
@@ -1568,6 +1587,11 @@ class UntestedEdgeTest(unittest.TestCase):
         self.assertIn("after `x`", lines)
         self.assertIn("code", command_spans(text))
 
+    def test_tab_indented_top_level_closing_fence_closes(self):
+        text = "```sh\necho ok\n\t```\nafter `x y`\n"
+        self.assertEqual(list(outside_fence_lines(text)), [(4, "after `x y`")])
+        self.assertEqual(command_spans(text), ["echo ok", "x y"])
+
     def test_ordered_list_tab_closing_fence_closes(self):
         text = "1. ```\n\tcode\n\t```\nafter\n"
         self.assertEqual([n for n, _ in outside_fence_lines(text)], [4])
@@ -1586,6 +1610,17 @@ class UntestedEdgeTest(unittest.TestCase):
         self.assertEqual(
             [line for _, line in outside_fence_lines(text)],
             ["> - next `x`", ">   later `y`", "> after `z`"],
+        )
+
+    def test_dedented_or_sibling_line_closes_list_fence(self):
+        text = "- ```sh\n  cmd\n- next `x`\nafter `y`\n"
+        self.assertEqual(
+            [line for _, line in outside_fence_lines(text)],
+            ["- next `x`", "after `y`"],
+        )
+        self.assertEqual(
+            [line for _, line in outside_fence_lines("- ```sh\n  cmd\nafter `y`\n")],
+            ["after `y`"],
         )
 
     def test_secret_value_after_blank_line_is_caught(self):
