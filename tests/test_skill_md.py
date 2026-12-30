@@ -102,7 +102,7 @@ URL_USERINFO = (
 )
 URL_HOST = (
     r"(?:\[(?:[0-9A-Za-z:.]|" + URL_PCT + r")+\](?::\d+)?|"
-    r"(?:[A-Za-z0-9._~!&*+,;=:-]|" + URL_PCT + r")*)"
+    r"(?:[A-Za-z0-9._~!&*+,;=-]|" + URL_PCT + r")*(?::\d+)?)"
 )
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
@@ -1236,6 +1236,8 @@ class EdgeCaseTest(unittest.TestCase):
             "https://${HOME}/x",
             "https://x.com[a]/etc/passwd",
             "https://x.com(a)/home/u",
+            "https://x.com:/home/u",
+            "https://user@x.com:/etc/passwd",
         )
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
