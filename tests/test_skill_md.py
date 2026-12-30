@@ -102,7 +102,7 @@ URL_USERINFO = (
 )
 URL_HOST = (
     r"(?:\[(?:[0-9A-Za-z:.]|" + URL_PCT + r")+\](?::\d+)?|"
-    r"(?:[A-Za-z0-9._~!&*+,;=:-]|" + URL_PCT + r")*)"
+    r"(?:[A-Za-z0-9._~!&*+,;=-]|" + URL_PCT + r")*(?::\d+)?)"
 )
 URL = re.compile(
     r"(?i)(?<![A-Za-z0-9_.-])(?!(?:file://|[A-Za-z]:[\\/]))"
@@ -327,6 +327,7 @@ def _fenced_lines(text: str):
     active_list_prefix = None
     in_code = False
     prev_blankish = True
+    prev_quote_depth = 0
     for lineno, line in enumerate(text.splitlines(), 1):
         plain = line.removeprefix(prefix)
         if fence is not None and ">" in prefix:
@@ -376,6 +377,11 @@ def _fenced_lines(text: str):
                 plain = line.removeprefix(prefix)
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
+        if fence is None:
+            quote_depth = prefix.count(">")
+            if quote_depth > prev_quote_depth:
+                prev_blankish = True
+            prev_quote_depth = quote_depth
         if fence is None and not in_code and prev_blankish and indent >= 4:
             in_code = True
         if fence is not None:
@@ -858,6 +864,11 @@ class EdgeCaseTest(unittest.TestCase):
         text = "para\n\n    codex-slot exec -p \"do it\" --effort high\n\nafter\n"
         spans = command_spans(text)
         self.assertIn('codex-slot exec -p "do it" --effort high', spans)
+        self.assertIn(
+            "cmd --effort high",
+            command_spans("para\n>     cmd --effort high\n"),
+            "blockquote indented code after an outer paragraph was hidden",
+        )
 
     def test_tab_indented_code_block_commands_are_scanned(self):
         command = "codex-slot exec --dangerously-bypass-approvals-and-sandbox"
@@ -1307,6 +1318,8 @@ class EdgeCaseTest(unittest.TestCase):
             "https://${HOME}/x",
             "https://x.com[a]/etc/passwd",
             "https://x.com(a)/home/u",
+            "https://x.com:/home/u",
+            "https://user@x.com:/etc/passwd",
         )
 
     def test_agent_tool_allowed_when_skill_uses_it(self):
