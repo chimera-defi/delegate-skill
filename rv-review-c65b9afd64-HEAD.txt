@@ -1,0 +1,21 @@
+# Independent review c65b9afd64..HEAD, branch lane/rv-bugs-delegate-skill-7699ae-rq-swarm, HEAD 52dbe24
+
+Asked thing done: yes. a6058ab starts indented code in a new blockquote container (prev_quote_depth reset on quote-depth rise while fence None) plus its assertIn; 16c2638 drops ':' from URL_HOST host chars and adds (?::\d+)? so a bare colon in the authority ends the host before masking, plus two assertHostPathCaught cases; 52dbe24 adds the report file. Diff code touches only tests/test_skill_md.py; no SKILL.md change needed (PublicRepoHygieneTest green on HEAD).
+
+Whole touched file: python3 -m unittest tests.test_skill_md -v -> Ran 99 tests, OK on HEAD. tests.test_skill_helpers -v -> Ran 6 tests, OK (untouched by diff, run whole per brief).
+
+Bugs on base c65b9afd64 (new tests fail there, bug shown, not drop): base worktree /tmp/basechk at c65b9afd64 + only the two test hunks -> python3 -m unittest tests.test_skill_md.EdgeCaseTest.test_indented_code_block_commands_are_scanned tests.test_skill_md.EdgeCaseTest.test_host_path_inside_url_userinfo_or_host_is_still_caught -> FAILED (failures=2): 'cmd --effort high' not found in [] and missed host path 'https://x.com:/home/u'. Whole base file unpatched: Ran 99 tests, OK.
+
+Changed behaviour on broken case: python3 probe find_host_path/command_spans on base vs HEAD: base None/None/[] vs HEAD '/home','/etc',['cmd --effort high'] for "https://x.com:/home/u","https://user@x.com:/etc/passwd","para\n>     cmd --effort high\n".
+
+Grids old vs new (importlib base /tmp/basechk file vs HEAD file): URL authority 408 generated cases (17 hosts x 8 path shapes x 3 templates): 104 changed, all missed->caught (bare/non-digit colon before / ? ( ) or end, userinfo variants), caught->missed 0; valid ports example.com:8080/home/page, [::1]:8080, user:pw@x.com:443 unchanged (masked-whole-URL None in both, pre-existing semantics). Blockquote command_spans 162 generated prefix/mid/post cases: 48 missed->caught (quote-depth rise starting a container), 0 regressions; same-depth quote paragraph then indented line ("> a\n> b\n>     cmd") unchanged [] in both - correct, code cannot interrupt a paragraph, pre-existing scope. Every changed case moves missed->caught inside the claimed classes; no case caught->ignored.
+
+Report claims checked: report-rv-45690bd-HEAD.txt (commit 52dbe24) cites test_host_path_inside_url_userinfo_or_host_is_still_caught (tests/test_skill_md.py:1229-1240) - assertHostPathCaught asserts only find_host_path(...) is not None, does not pin which path or that masking failed; blockquote assertIn (tests/test_skill_md.py:804-808) shows only "cmd --effort high" among spans, not boundaries. PASS coverage wording accurate. Note: that report says "Diff touches only tests/test_skill_md.py" for 45690bd..HEAD while its own range includes 52dbe24 adding the report file - wording slip only, code diff claim holds for a6058ab+16c2638.
+
+Diff adds to code no address, host, user or key beyond fixtures x.com / user@x.com (example domains, tests/test_skill_md.py:1239-1240). Commit headers type(scope): subject [Agent: <model>] match AGENTS.md for both fixes.
+
+Main/merge: master tip 4f8488c still has old URL_HOST (':' in class) - main does not already have the change; sibling lane/bugs-delegate-skill-7699ae-swarm tip 612040f/fe8e0b4 carries the same fixes (same content, other shas). Range diff shows D rv-land-1229h.txt only because this branch forked at 45690bd before merge #81; the branch never touches it, and git merge-tree --write-tree master HEAD exits 0 with no master file removed (master lacks that file; merged tree keeps rv-land-12222201.txt and takes HEAD tests blob cd7e0e8 cleanly). Merging removes or reverts nothing on main.
+
+Did not run: boxrun whole-suite (review-only, no code committed by me; host rule keeps full suites off this host; targeted files ran locally whole).
+
+VERDICT: land - both fixes reproduce as real scanner misses on base c65b9afd64, whole touched file passes on HEAD, grids move answers only missed->caught with no caught->ignored regression, merge is clean. Commands: python3 -m unittest tests.test_skill_md -v; python3 -m unittest tests.test_skill_helpers -v; base-hunk unittest on /tmp/basechk worktree; importlib base-vs-HEAD grids (408 URL + 162 blockquote cases); git merge-tree master HEAD.

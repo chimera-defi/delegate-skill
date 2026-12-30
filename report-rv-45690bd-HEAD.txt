@@ -1,0 +1,19 @@
+Review 45690bd757..HEAD = a6058ab + 16c2638, branch lane/rv-bugs-delegate-skill-7699ae-swarm, sha HEAD 16c263814ba6ff86d89573075ed89fee9f607db8. Diff touches only tests/test_skill_md.py.
+
+Asked thing done: yes. 16c2638 rejects bare colon in URL authority before masking (URL_HOST drops ':' from host chars, adds (?::\\d+)?) and adds the two caught cases; a6058ab starts indented code in a new blockquote container (prev_blankish reset when quote depth rises while fence is None) plus the blockquote test.
+
+Whole touched file: python3 -m unittest tests.test_skill_md -v -> Ran 99 tests, OK on HEAD. Untouched tests/test_skill_helpers.py: 6 OK (not in diff).
+
+Bugs on base 45690bd (new tests fail there, so bug shown, not drop): probes against git show 45690bd:tests/test_skill_md.py gave find_host_path("https://x.com:/home/u")=None, find_host_path("https://user@x.com:/etc/passwd")=None (assertHostPathCaught fails), command_spans("para\\n>     cmd --effort high\\n")=[] (new assertIn fails). On HEAD same probes: /home matched, /etc matched, spans=['cmd --effort high'].
+
+Grid old vs new, generated cases, every changed answer explained:
+URL authority, 17 of 92 changed, all missed->caught, all bare-colon-not-digits before / ? ( ) or end: x.com:/home/u, x.com:/etc/passwd, x.com:?x=/home, x.com:/a(b)/home, x.com:abc?x=/home, x.com:abc/a(b)/home, user@x.com:/home/u, user@x.com:/etc/passwd, user@x.com:?x=/home, user@x.com:/a(b)/home, user:pw@x.com:/home/u, x.com.:/home/u, x-.com:/home/u, x.com:+/home/u, xn--e1afmkfd.xn:/home/u, x.com:8080:/home/u, x.com:/home/u?x=/etc. Cause: old host class swallowed ':' so _mask_urls masked the path; new host stops before the bare colon, path survives masking and is caught. No case changed caught->ignored; valid ports (example.com:8080/home/page), IPv6 brackets, userinfo colon unchanged.
+Blockquote command_spans, 8 of 47 changed, all missed->caught, all quote-depth increase starting a container: para+>     cmd --effort high; para\\n>     cmd\\n> para2; > a\\n>>     cmd; - item\\n>     cmd; para\\n> >     cmd\\n> tail; - x\\n  >     cmd; 1. a\\n>     cmd; > a\\n>>     cmd\\n>>     cmd2. Same-depth quote paragraph then indented line ("> a\\n> b\\n>     cmd") stays [] in both - correct (code cannot interrupt a paragraph), pre-existing scope, not covered.
+
+PASS coverage: test_host_path_inside_url_userinfo_or_host_is_still_caught only asserts find_host_path(...) is not None - does not pin which path or that masking (not another branch) failed; blockquote assertIn shows only that "cmd --effort high" appears among spans - not span boundaries or exclusion of surrounding paragraph text.
+
+Diff adds to code no address, host, user or key beyond test fixtures x.com / user@x.com (tests/test_skill_md.py:1239-1240, example domains, no secrets). Commit headers match type(scope): subject [Agent: <model>].
+
+Commands ran: python3 -m unittest tests.test_skill_md -v; python3 -m unittest tests.test_skill_helpers -v; base probes via importlib on `git show 45690bd:tests/test_skill_md.py`; old-vs-new grids /tmp/grid.py /tmp/grid2.py /tmp/grid3.py /tmp/grid4.py comparing find_host_path and command_spans. Did not run: boxrun whole-suite (no code committed; report-only run, targeted files local per host rule).
+
+VERDICT: land - both claimed fixes reproduce as real misses on base 45690bd, whole touched file passes on HEAD, and old-vs-new grids move answers only missed->caught inside the claimed classes with no caught->ignored regression.
