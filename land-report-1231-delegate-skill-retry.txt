@@ -1,0 +1,11 @@
+Land report (landpass2-delegate-skill-1231-retry, repo delegate-skill, master d49d864)
+
+Merged: none this run.
+Dropped: lane/hunt-delegate-skill-20261231-swarm (job hunt-delegate-skill-20261231) - landed:4cc0f8d178e005d2ed2cf321e1e527b0bccc7c7c.
+  Already on master: branch tip b498ab4 tree equals 4cc0f8d, which is an ancestor of
+  origin/master d49d864 (PR #92 merged 17:10Z). Later train PR #92 carried the exact
+  same @= regex fix. PR #91 (land/hunt-delegate-skill-20261231) had identical content
+  and was closed as already landed via PR #92.
+  Tests on current checkout: python3 tests/test_skill_md.py -> 107 OK;
+  python3 tests/test_skill_helpers.py -> 6 OK.
+Left: nothing waiting.
