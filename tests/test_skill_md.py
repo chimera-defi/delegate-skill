@@ -51,7 +51,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|pass(?:word|wd|phrase|code)?|pwd|"
     r"credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?(?:[ \t_.-]*key)?|bearer|priv(?:ate)?[ \t_.-]*key|(?<![A-Za-z0-9])key)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
-    r"(?:[:=]|[-+*/%&^|<>?!]+=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
+    r"(?:[:=]|(?:\*\*|//|<<|>>|\|\||&&|\?\?|[-+*/%&^|?!])=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -281,10 +281,8 @@ def _list_code_indent(line: str, matched: str):
         leading, marker, whitespace = marker_match.groups()
         marker_end = part.start() + len(leading) + len(marker)
         ws_end = part.end()
-        marker_offset = len(leading) + len(marker)
-        width = _visual_column(part.group()) - _visual_column(
-            part.group()[:marker_offset]
-        )
+        # Tab stops count from the line start, not from this container part.
+        width = _visual_column(line[:ws_end]) - _visual_column(line[:marker_end])
         if width > 4:
             return (
                 line[:marker_end] + " ",
@@ -1799,8 +1797,8 @@ class UntestedEdgeTest(unittest.TestCase):
 
     def test_tab_list_marker_fence_content_is_scanned(self):
         text = "> - ```\n>\techo --effort high\n> - \tnext item\n"
-        self.assertEqual(["echo --effort high"], command_spans(text))
-        self.assertEqual([(3, "> - \tnext item")], list(outside_fence_lines(text)))
+        # Five columns after the quoted marker make line 3 indented code.
+        self.assertEqual(["echo --effort high", "next item"], command_spans(text))
 
     def test_sibling_list_item_closes_quote_list_fence(self):
         text = (
@@ -1823,6 +1821,18 @@ class UntestedEdgeTest(unittest.TestCase):
             [line for _, line in outside_fence_lines("- ```sh\n  cmd\nafter `y`\n")],
             ["after `y`"],
         )
+
+    def test_comparison_is_not_a_secret(self):
+        for op in ("<=", ">="):
+            with self.subTest(op=op):
+                self.assertIsNone(find_secret_material(f"if TOKEN {op} limit:"))
+        for op in ("<<=", ">>=", "**=", "||="):
+            with self.subTest(op=op):
+                self.assertIsNotNone(find_secret_material(f"TOKEN {op} abc123"))
+
+    def test_tab_width_counts_from_line_start(self):
+        self.assertEqual(command_spans("> - \techo x\n"), ["echo x"])
+        self.assertEqual(command_spans("- \techo x\n"), [])
 
     def test_bare_list_marker_fence_is_scanned(self):
         for marker in ("-", "*", "1."):
