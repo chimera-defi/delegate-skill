@@ -51,7 +51,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|pass(?:word|wd|phrase|code)?|pwd|"
     r"credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?(?:[ \t_.-]*key)?|bearer|priv(?:ate)?[ \t_.-]*key|(?<![A-Za-z0-9])key)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
-    r"(?:[:=]|(?:\*\*|//|<<<|>>>|<<|>>|\|\||&&|\?\?|[-+*/%@&^|?!])=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
+    r"(?:(?<![=!<>])=(?!=)|:|(?:\*\*|//|<<<|>>>|<<|>>|\|\||&&|\?\?|[-+*/%@&^|?])=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -379,7 +379,10 @@ def _fenced_lines(text: str):
     prev_blankish = True
     prev_quote_depth = 0
     for lineno, line in enumerate(text.splitlines(), 1):
-        plain = line.removeprefix(prefix)
+        if fence is not None and ">" not in prefix and prefix:
+            plain = _strip_leading_columns(line, len(prefix.expandtabs(4)))
+        else:
+            plain = line.removeprefix(prefix)
         if fence is not None and ">" in prefix:
             plain = _quoted_content(line, prefix)
             if plain is None:
@@ -1823,7 +1826,7 @@ class UntestedEdgeTest(unittest.TestCase):
         )
 
     def test_comparison_is_not_a_secret(self):
-        for op in ("<=", ">="):
+        for op in ("<=", ">=", "==", "!="):
             with self.subTest(op=op):
                 self.assertIsNone(find_secret_material(f"if TOKEN {op} limit:"))
         for op in ("<<=", ">>=", ">>>=", "**=", "||=", "@="):
@@ -1853,6 +1856,12 @@ class UntestedEdgeTest(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(command_spans(text), ["codex --effort high"])
+
+    def test_tab_continuation_inside_ordered_list_fence_is_joined(self):
+        text = "10. ```sh\n    echo --dangerously-skip-\\\n\tpermissions\n    ```\n"
+        self.assertEqual(
+            command_spans(text), ["echo --dangerously-skip-permissions"]
+        )
 
 
 if __name__ == "__main__":
