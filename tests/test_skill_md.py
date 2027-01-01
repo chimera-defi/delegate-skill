@@ -425,7 +425,9 @@ def _fenced_lines(text: str):
                 indent = _indent_columns(plain)
         if fence is None:
             quote_depth = prefix.count(">")
-            if quote_depth > prev_quote_depth:
+            if quote_depth > prev_quote_depth or (
+                matched and _has_list_marker(matched)
+            ):
                 prev_blankish = True
             prev_quote_depth = quote_depth
         if fence is None and not in_code and prev_blankish and indent >= 4:
@@ -1861,6 +1863,17 @@ class UntestedEdgeTest(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(command_spans(text), ["codex --effort high"])
+
+    def test_list_item_indented_code_after_paragraph_is_scanned(self):
+        for marker in ("-     ", "1.     "):
+            for command in (
+                "echo --effort high",
+                "echo --dangerously-skip-permissions",
+            ):
+                with self.subTest(marker=marker, command=command):
+                    self.assertEqual(
+                        command_spans(f"para\n{marker}{command}\n"), [command]
+                    )
 
     def test_tab_continuation_inside_ordered_list_fence_is_joined(self):
         text = "10. ```sh\n    echo --dangerously-skip-\\\n\tpermissions\n    ```\n"
