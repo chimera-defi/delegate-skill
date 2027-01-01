@@ -51,7 +51,7 @@ SECRET_ASSIGNMENT = re.compile(
     r"secret(?:[ \t_.-]*key)?|client[ \t_.-]*secret|token|pass(?:word|wd|phrase|code)?|pwd|"
     r"credentials?|(?<![A-Za-z0-9])cred|(?<![A-Za-z])auth(?:orization)?(?:[ \t_.-]*key)?|bearer|priv(?:ate)?[ \t_.-]*key|(?<![A-Za-z0-9])key)"
     r"s?(?:(?![A-Za-z])|(?-i:(?<=[a-z])(?=[A-Z])))[A-Za-z0-9_.-]*(?:\\*[\"'`])?\]?[ \t]*"
-    r"(?:(?<![=!<>])=(?!=)|:|(?:\*\*|//|<<<|>>>|<<|>>|\|\||&&|\?\?|[-+*/%@&^|?])=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
+    r"(?:(?<![=!<>])=(?!=)|:|(?:\*\*|//|\.\.?|<<<|>>>|<<|>>|\|\||&&|\?\?|[-+*/%@&^|?])=)[ \t]*(?:\S|(?:\r?\n[ \t]*)*\r?\n[ \t]+\S|\r?\n[ \t]*\S+[ \t]*(?=\r?\n|$))"
 )
 SECRET_VALUE_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{10,}"),
@@ -1832,6 +1832,11 @@ class UntestedEdgeTest(unittest.TestCase):
         for op in ("<<=", ">>=", ">>>=", "**=", "||=", "@="):
             with self.subTest(op=op):
                 self.assertIsNotNone(find_secret_material(f"TOKEN {op} abc123"))
+
+    def test_dotted_augmented_assignment_secrets(self):
+        for op in (".=", "..="):
+            with self.subTest(op=op):
+                self.assertIsNotNone(find_secret_material(f"$token {op} abc123"))
 
     def test_tab_width_counts_from_line_start(self):
         self.assertEqual(command_spans("> - \techo x\n"), ["echo x"])
