@@ -375,6 +375,7 @@ def _fenced_lines(text: str):
     fence = None
     prefix = ""
     active_list_prefix = None
+    list_prefix_stack = []
     in_code = False
     prev_blankish = True
     prev_quote_depth = 0
@@ -394,6 +395,7 @@ def _fenced_lines(text: str):
             matched = match.group() if match else ""
             if matched and _has_list_marker(matched):
                 prefix, active_list_prefix, plain = _container_start(line, matched)
+                list_prefix_stack = []
             elif active_list_prefix is not None and _within_list_container(
                 line, active_list_prefix
             ):
@@ -411,13 +413,38 @@ def _fenced_lines(text: str):
                             plain, nested_matched
                         )
                         if ">" not in nested_prefix:
+                            if ">" not in active_list_prefix:
+                                list_prefix_stack.append(active_list_prefix)
                             prefix = prefix + nested_prefix
                             active_list_prefix = " " * len(prefix.expandtabs(4))
                             matched = nested_matched
             else:
-                prefix = matched
-                active_list_prefix = None
-                plain = line.removeprefix(prefix)
+                fallback = None
+                while list_prefix_stack:
+                    candidate = list_prefix_stack.pop()
+                    if _within_list_container(line, candidate):
+                        fallback = candidate
+                        break
+                if fallback is not None:
+                    prefix = active_list_prefix = fallback
+                    plain = _strip_leading_columns(
+                        line, len(prefix.expandtabs(4))
+                    )
+                    nested = _CONTAINER_PREFIX.match(plain)
+                    nested_matched = nested.group() if nested else ""
+                    if nested_matched and _has_list_marker(nested_matched):
+                        nested_prefix, _, plain = _container_start(
+                            plain, nested_matched
+                        )
+                        if ">" not in nested_prefix:
+                            list_prefix_stack.append(active_list_prefix)
+                            prefix = prefix + nested_prefix
+                            active_list_prefix = " " * len(prefix.expandtabs(4))
+                            matched = nested_matched
+                else:
+                    prefix = matched
+                    active_list_prefix = None
+                    plain = line.removeprefix(prefix)
         left = plain.lstrip(" \t")
         indent = _indent_columns(plain)
         blankish = not line.strip() or not plain.strip() or (
@@ -431,6 +458,7 @@ def _fenced_lines(text: str):
                 match = _CONTAINER_PREFIX.match(line)
                 matched = match.group() if match else ""
                 prefix, active_list_prefix, plain = _container_start(line, matched)
+                list_prefix_stack = []
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
         if fence is None:
@@ -478,6 +506,7 @@ def _fenced_lines(text: str):
                 match = _CONTAINER_PREFIX.match(line)
                 matched = match.group() if match else ""
                 prefix, active_list_prefix, plain = _container_start(line, matched)
+                list_prefix_stack = []
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
             else:
