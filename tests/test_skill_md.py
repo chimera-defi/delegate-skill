@@ -719,6 +719,58 @@ def _find_secret_assignment(text: str):
     return None
 
 
+_FLAG_SECRET_WORDS = (
+    "token",
+    "password",
+    "passwd",
+    "passphrase",
+    "passcode",
+    "secret",
+    "credential",
+    "credentials",
+    "cred",
+    "creds",
+    "auth",
+    "bearer",
+    "key",
+    "pass",
+    "pwd",
+    "apikey",
+    "api_key",
+    "api-key",
+    "privatekey",
+    "private_key",
+    "private-key",
+    "accesskey",
+    "access_key",
+    "access-key",
+    "clientsecret",
+    "client_secret",
+    "client-secret",
+)
+
+
+def _find_flag_space_secret(text: str):
+    """A hint flag followed by its value as the next word, not `--flag=value`."""
+    for match in re.finditer(r"(?<![\w-])(-{1,2}[\w.-]+)[ \t]+(\S+)", text):
+        flag, value = match.group(1), match.group(2)
+        if value.startswith("-") or value.startswith("="):
+            continue
+        bare = value.strip("'\"")
+        if not bare or bare[:1] in "<$[{":
+            continue
+        normalized = flag.lstrip("-").lower()
+        components = re.split(r"[-_.]", normalized)
+        hit = any(
+            re.search(rf"(?<![a-z0-9]){word}s?(?![a-z0-9])", component)
+            for component in components
+            for word in _FLAG_SECRET_WORDS
+        )
+        if hit:
+            return match
+    return None
+
+
 @lru_cache(maxsize=128)
 def find_secret_material(text: str = SKILL):
     lowered = text.lower()
@@ -728,7 +780,7 @@ def find_secret_material(text: str = SKILL):
             match = pattern.search(text)
             if match:
                 return match
-    return _find_secret_assignment(text)
+    return _find_secret_assignment(text) or _find_flag_space_secret(text)
 
 
 def _search_host_path(text: str):
@@ -1171,6 +1223,26 @@ class EdgeCaseTest(unittest.TestCase):
         ):
             self.assertIsNone(find_secret_material(sample), repr(sample))
         self.assertIsNotNone(find_secret_material("oauth_token=abc123"))
+
+    def test_secret_scanner_catches_flag_space_separated_secrets(self):
+        self.assertSecretCaught(
+            "--token abc123",
+            "--api-key abc123",
+            "--password hunter2",
+            "--access-token xyz",
+            "--client-secret s3cr3t",
+            "--private-key k",
+            "codex --token abc123 run",
+            "--effort high --token abc",
+        )
+        for sample in (
+            "--model gpt-6",
+            "--effort high",
+            "--sandbox workspace-write",
+            "--session NAME",
+            "--cwd /tmp",
+        ):
+            self.assertIsNone(find_secret_material(sample), repr(sample))
 
     def test_secret_scanner_catches_quoted_and_dotted_keys(self):
         self.assertSecretCaught(
