@@ -1180,6 +1180,26 @@ class EdgeCaseTest(unittest.TestCase):
             self.assertIsNone(find_secret_material(sample), repr(sample))
         self.assertIsNotNone(find_secret_material("oauth_token=abc123"))
 
+    def test_secret_scanner_catches_flag_space_separated_secrets(self):
+        self.assertSecretCaught(
+            "--token abc123",
+            "--api-key abc123",
+            "--password hunter2",
+            "--access-token xyz",
+            "--client-secret s3cr3t",
+            "--private-key k",
+            "codex --token abc123 run",
+            "--effort high --token abc",
+        )
+        for sample in (
+            "--model gpt-6",
+            "--effort high",
+            "--sandbox workspace-write",
+            "--session NAME",
+            "--cwd /tmp",
+        ):
+            self.assertIsNone(find_secret_material(sample), repr(sample))
+
     def test_secret_scanner_catches_quoted_and_dotted_keys(self):
         self.assertSecretCaught(
             '{"api_key": "abc123"}',
