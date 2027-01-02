@@ -404,6 +404,16 @@ def _fenced_lines(text: str):
                     plain = _strip_leading_columns(
                         line, len(prefix.expandtabs(4))
                     )
+                    nested = _CONTAINER_PREFIX.match(plain)
+                    nested_matched = nested.group() if nested else ""
+                    if nested_matched and _has_list_marker(nested_matched):
+                        nested_prefix, _, plain = _container_start(
+                            plain, nested_matched
+                        )
+                        if ">" not in nested_prefix:
+                            prefix = prefix + nested_prefix
+                            active_list_prefix = " " * len(prefix.expandtabs(4))
+                            matched = nested_matched
             else:
                 prefix = matched
                 active_list_prefix = None
@@ -1887,6 +1897,21 @@ class UntestedEdgeTest(unittest.TestCase):
                     self.assertEqual(
                         command_spans(f"para\n{marker}{command}\n"), [command]
                     )
+
+    def test_nested_list_fenced_code_is_scanned(self):
+        for marker in ("```", "~~~"):
+            with self.subTest(marker=marker):
+                text = (
+                    "- outer\n"
+                    "    - inner\n"
+                    f"      {marker}sh\n"
+                    "      echo --dangerously-skip-permissions\n"
+                    f"      {marker}\n"
+                )
+                self.assertEqual(
+                    command_spans(text),
+                    ["echo --dangerously-skip-permissions"],
+                )
 
     def test_tab_continuation_inside_ordered_list_fence_is_joined(self):
         text = "10. ```sh\n    echo --dangerously-skip-\\\n\tpermissions\n    ```\n"
