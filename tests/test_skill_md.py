@@ -213,6 +213,10 @@ def frontmatter(text: str = SKILL) -> str:
 
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
+_LEAF_BLOCK = re.compile(
+    r"^(?:#{1,6}(?:[ \t]|$)|(?:=+|-+)[ \t]*$|"
+    r"(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$)"
+)
 
 
 def _inline_code_spans(line: str) -> list[str]:
@@ -488,7 +492,8 @@ def _fenced_lines(text: str):
             prev_blankish = False
             continue
         yield lineno, line, False
-        prev_blankish = blankish
+        leaf = indent < 4 and _LEAF_BLOCK.match(left) is not None
+        prev_blankish = blankish or leaf
 
 
 @lru_cache(maxsize=8)
@@ -1876,6 +1881,14 @@ class UntestedEdgeTest(unittest.TestCase):
                     command_spans(text),
                     ["echo --dangerously-skip-permissions"],
                 )
+
+    def test_indented_code_after_leaf_blocks_is_scanned(self):
+        command = "echo --dangerously-skip-permissions"
+        for prefix, cont in (("", ""), ("> ", "> "), ("- ", "  ")):
+            for block in ("# Heading", "---", "***", "==="):
+                with self.subTest(prefix=prefix, block=block):
+                    text = f"{prefix}{block}\n{cont}    {command}\n"
+                    self.assertIn(command, command_spans(text))
 
     def test_list_item_indented_code_after_paragraph_is_scanned(self):
         for marker in ("-     ", "1.     "):
