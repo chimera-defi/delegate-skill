@@ -410,7 +410,7 @@ def _fenced_lines(text: str):
                 plain = line.removeprefix(prefix)
         left = plain.lstrip(" \t")
         indent = _indent_columns(plain)
-        blankish = not line.strip() or (
+        blankish = not line.strip() or not plain.strip() or (
             _CONTAINER_PREFIX.fullmatch(line) is not None
         )
         if fence is not None and ">" not in prefix and prefix:
@@ -1863,6 +1863,19 @@ class UntestedEdgeTest(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(command_spans(text), ["codex --effort high"])
+
+    def test_quote_blank_line_with_spaces_keeps_indented_code_scanned(self):
+        for blank in (">     ", ">  ", ">\t\t"):
+            with self.subTest(blank=blank):
+                text = (
+                    "> para\n"
+                    f"{blank}\n"
+                    ">     echo --dangerously-skip-permissions\n"
+                )
+                self.assertEqual(
+                    command_spans(text),
+                    ["echo --dangerously-skip-permissions"],
+                )
 
     def test_list_item_indented_code_after_paragraph_is_scanned(self):
         for marker in ("-     ", "1.     "):
