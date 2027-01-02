@@ -213,6 +213,10 @@ def frontmatter(text: str = SKILL) -> str:
 
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _FENCE_CLOSE = re.compile(r"^(`+|~+)[ \t]*$")
+_LEAF_BLOCK = re.compile(
+    r"^(?:#{1,6}(?:[ \t]|$)|(?:=+|-+)[ \t]*$|"
+    r"(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$)"
+)
 
 
 def _inline_code_spans(line: str) -> list[str]:
@@ -375,6 +379,7 @@ def _fenced_lines(text: str):
     fence = None
     prefix = ""
     active_list_prefix = None
+    list_prefix_stack = []
     in_code = False
     prev_blankish = True
     prev_quote_depth = 0
@@ -394,6 +399,7 @@ def _fenced_lines(text: str):
             matched = match.group() if match else ""
             if matched and _has_list_marker(matched):
                 prefix, active_list_prefix, plain = _container_start(line, matched)
+                list_prefix_stack = []
             elif active_list_prefix is not None and _within_list_container(
                 line, active_list_prefix
             ):
@@ -404,10 +410,45 @@ def _fenced_lines(text: str):
                     plain = _strip_leading_columns(
                         line, len(prefix.expandtabs(4))
                     )
+                    nested = _CONTAINER_PREFIX.match(plain)
+                    nested_matched = nested.group() if nested else ""
+                    if nested_matched and _has_list_marker(nested_matched):
+                        nested_prefix, _, plain = _container_start(
+                            plain, nested_matched
+                        )
+                        if ">" not in nested_prefix:
+                            if ">" not in active_list_prefix:
+                                list_prefix_stack.append(active_list_prefix)
+                            prefix = prefix + nested_prefix
+                            active_list_prefix = " " * len(prefix.expandtabs(4))
+                            matched = nested_matched
             else:
-                prefix = matched
-                active_list_prefix = None
-                plain = line.removeprefix(prefix)
+                fallback = None
+                while list_prefix_stack:
+                    candidate = list_prefix_stack.pop()
+                    if _within_list_container(line, candidate):
+                        fallback = candidate
+                        break
+                if fallback is not None:
+                    prefix = active_list_prefix = fallback
+                    plain = _strip_leading_columns(
+                        line, len(prefix.expandtabs(4))
+                    )
+                    nested = _CONTAINER_PREFIX.match(plain)
+                    nested_matched = nested.group() if nested else ""
+                    if nested_matched and _has_list_marker(nested_matched):
+                        nested_prefix, _, plain = _container_start(
+                            plain, nested_matched
+                        )
+                        if ">" not in nested_prefix:
+                            list_prefix_stack.append(active_list_prefix)
+                            prefix = prefix + nested_prefix
+                            active_list_prefix = " " * len(prefix.expandtabs(4))
+                            matched = nested_matched
+                else:
+                    prefix = matched
+                    active_list_prefix = None
+                    plain = line.removeprefix(prefix)
         left = plain.lstrip(" \t")
         indent = _indent_columns(plain)
         blankish = not line.strip() or not plain.strip() or (
@@ -421,6 +462,7 @@ def _fenced_lines(text: str):
                 match = _CONTAINER_PREFIX.match(line)
                 matched = match.group() if match else ""
                 prefix, active_list_prefix, plain = _container_start(line, matched)
+                list_prefix_stack = []
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
         if fence is None:
@@ -468,6 +510,7 @@ def _fenced_lines(text: str):
                 match = _CONTAINER_PREFIX.match(line)
                 matched = match.group() if match else ""
                 prefix, active_list_prefix, plain = _container_start(line, matched)
+                list_prefix_stack = []
                 left = plain.lstrip(" \t")
                 indent = _indent_columns(plain)
             else:
@@ -488,7 +531,8 @@ def _fenced_lines(text: str):
             prev_blankish = False
             continue
         yield lineno, line, False
-        prev_blankish = blankish
+        leaf = indent < 4 and _LEAF_BLOCK.match(left) is not None
+        prev_blankish = blankish or leaf
 
 
 @lru_cache(maxsize=8)
@@ -675,6 +719,58 @@ def _find_secret_assignment(text: str):
     return None
 
 
+_FLAG_SECRET_WORDS = (
+    "token",
+    "password",
+    "passwd",
+    "passphrase",
+    "passcode",
+    "secret",
+    "credential",
+    "credentials",
+    "cred",
+    "creds",
+    "auth",
+    "bearer",
+    "key",
+    "pass",
+    "pwd",
+    "apikey",
+    "api_key",
+    "api-key",
+    "privatekey",
+    "private_key",
+    "private-key",
+    "accesskey",
+    "access_key",
+    "access-key",
+    "clientsecret",
+    "client_secret",
+    "client-secret",
+)
+
+
+def _find_flag_space_secret(text: str):
+    """A hint flag followed by its value as the next word, not `--flag=value`."""
+    for match in re.finditer(r"(?<![\w-])(-{1,2}[\w.-]+)[ \t]+(\S+)", text):
+        flag, value = match.group(1), match.group(2)
+        if value.startswith("-") or value.startswith("="):
+            continue
+        bare = value.strip("'\"")
+        if not bare or bare[:1] in "<$[{":
+            continue
+        normalized = flag.lstrip("-").lower()
+        components = re.split(r"[-_.]", normalized)
+        hit = any(
+            re.search(rf"(?<![a-z0-9]){word}s?(?![a-z0-9])", component)
+            for component in components
+            for word in _FLAG_SECRET_WORDS
+        )
+        if hit:
+            return match
+    return None
+
+
 @lru_cache(maxsize=128)
 def find_secret_material(text: str = SKILL):
     lowered = text.lower()
@@ -684,7 +780,7 @@ def find_secret_material(text: str = SKILL):
             match = pattern.search(text)
             if match:
                 return match
-    return _find_secret_assignment(text)
+    return _find_secret_assignment(text) or _find_flag_space_secret(text)
 
 
 def _search_host_path(text: str):
@@ -1127,6 +1223,26 @@ class EdgeCaseTest(unittest.TestCase):
         ):
             self.assertIsNone(find_secret_material(sample), repr(sample))
         self.assertIsNotNone(find_secret_material("oauth_token=abc123"))
+
+    def test_secret_scanner_catches_flag_space_separated_secrets(self):
+        self.assertSecretCaught(
+            "--token abc123",
+            "--api-key abc123",
+            "--password hunter2",
+            "--access-token xyz",
+            "--client-secret s3cr3t",
+            "--private-key k",
+            "codex --token abc123 run",
+            "--effort high --token abc",
+        )
+        for sample in (
+            "--model gpt-6",
+            "--effort high",
+            "--sandbox workspace-write",
+            "--session NAME",
+            "--cwd /tmp",
+        ):
+            self.assertIsNone(find_secret_material(sample), repr(sample))
 
     def test_secret_scanner_catches_quoted_and_dotted_keys(self):
         self.assertSecretCaught(
@@ -1877,6 +1993,14 @@ class UntestedEdgeTest(unittest.TestCase):
                     ["echo --dangerously-skip-permissions"],
                 )
 
+    def test_indented_code_after_leaf_blocks_is_scanned(self):
+        command = "echo --dangerously-skip-permissions"
+        for prefix, cont in (("", ""), ("> ", "> "), ("- ", "  ")):
+            for block in ("# Heading", "---", "***", "==="):
+                with self.subTest(prefix=prefix, block=block):
+                    text = f"{prefix}{block}\n{cont}    {command}\n"
+                    self.assertIn(command, command_spans(text))
+
     def test_list_item_indented_code_after_paragraph_is_scanned(self):
         for marker in ("-     ", "1.     "):
             for command in (
@@ -1887,6 +2011,21 @@ class UntestedEdgeTest(unittest.TestCase):
                     self.assertEqual(
                         command_spans(f"para\n{marker}{command}\n"), [command]
                     )
+
+    def test_nested_list_fenced_code_is_scanned(self):
+        for marker in ("```", "~~~"):
+            with self.subTest(marker=marker):
+                text = (
+                    "- outer\n"
+                    "    - inner\n"
+                    f"      {marker}sh\n"
+                    "      echo --dangerously-skip-permissions\n"
+                    f"      {marker}\n"
+                )
+                self.assertEqual(
+                    command_spans(text),
+                    ["echo --dangerously-skip-permissions"],
+                )
 
     def test_tab_continuation_inside_ordered_list_fence_is_joined(self):
         text = "10. ```sh\n    echo --dangerously-skip-\\\n\tpermissions\n    ```\n"
